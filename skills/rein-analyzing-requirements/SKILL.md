@@ -40,7 +40,13 @@ from the project directory so that it finds the project settings.
 
 - No `python3` (common on Windows): use `python` or `py -3`; with uv,
   `uv run <this skill's folder>/scripts/req.py`. Run `--version` once to find
-  one that works.
+  one that works: it works only if it prints a version. On Windows, `python`
+  can be a placeholder that opens the Microsoft Store or prints nothing.
+- None works: stop and tell the user this skill needs Python 3.9+ (standard
+  library only, installed once), and ask whether to install it. Install only
+  after a yes: Windows `winget install Python.Python.3.12`, macOS
+  `brew install python`, Linux the system package manager; or install uv and
+  use `uv run`. Then run `--version` again before going on.
 - Every command prints one JSON object. Exit code 1 means `issues` holds
   errors to fix or `confirm` items to ask about. Options: `<command> --help`.
 - Pass `--req <short name>` to every command after `new`: other sessions may
