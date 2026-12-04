@@ -80,6 +80,8 @@ The product owner sends a new version: a file, a link, or pasted text.
    - One `changes` entry per change, at the top: `src` the section, `refs`
      every ID you touched.
    - `meta.source_v`: the new version (`doc_v` in the refresh result).
+   - Last, read `brief` against the new text: it sums up the whole document, so no `src` ties it to a section and
+     `check` cannot tell when it is out of date.
 6. **Check and render**, then tell the user what changed in the analysis and
    which pages were regenerated.
 
