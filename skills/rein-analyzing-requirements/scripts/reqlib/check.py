@@ -123,6 +123,11 @@ WHERE_CLAUSE = re.compile(r"\bwhere\b", re.IGNORECASE)
 # snake_case table names. Paths inside URLs do not count.
 ROUTE = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/\S*|(?<![\w.:/])/[A-Za-z][\w-]*(?:/[\w{}:-]+)+")
 ACCEPTANCE_COLON = re.compile(r"^.+?[：:]\s*.+$")
+# An `ai` rule that sets an amount, a period or a count, or says what someone may not do, is usually a product
+# decision; the skill wants those as questions.
+AI_DECISION = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:元|块|%|％|折|天|日|小时|分钟|周|个月|年|张|次|件|yuan|dollars?|days?|hours?|minutes?|weeks?|months?)"
+    r"|固定|不允许|不能|不可以|禁止|not allowed|cannot|must not", re.I)
 # Length limits, counted in units: one Chinese character or one word or number
 # is one unit, so the limits fit both languages. Loose on purpose: the longest
 # seen in real analyses are rules of 48 units, 13 rules in one feature and
@@ -339,6 +344,11 @@ def check_analysis(a: Any, doc_text: str, envs: list[str], lang: str = "zh-CN") 
             if kind == "prd" and not (_text(rule, "src") or q):
                 out.add("rule.prd-no-src", "error", rw, "A prd rule needs src (document section) or q.",
                         hint="Add the section, e.g. \"src\": \"§3.4\"; if it came from an answered question, \"q\".")
+            if kind == "ai" and AI_DECISION.search(_text(rule, "text")):
+                out.add("rule.ai-decision", "warn", rw,
+                        "This suggestion sets an amount, a period or a count, or what someone may not do.",
+                        hint="That is the product owner's call: make it a question with options (kind ask + q). "
+                        "Keep it as ai only if no product owner would want a say in it.")
             if kind == "ask":
                 if not q:
                     out.add("rule.ask-no-q", "error", rw, "An ask rule needs q, the question it waits for.")
@@ -738,7 +748,7 @@ def _check_question(q: dict[str, Any], question_ids: list[str], feature_ids: lis
     if status in ("decided", "applied", "superseded") and not answer:
         out.add("question.no-answer", "error", where + ".answer",
                 "A %s question needs answer: choice, at, by." % status)
-    if answer and _text(answer, "choice") and _text(answer, "choice") not in keys:
+    if answer and _text(answer, "choice") and _text(answer, "choice") not in keys + ["other"]:
         out.add("question.bad-choice", "warn", where + ".answer.choice",
                 "Choice %r is not one of the option keys." % answer["choice"],
                 hint="Fine for a free-form answer; put the person's words in note.")

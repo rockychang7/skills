@@ -75,6 +75,7 @@ The product owner sends a new version: a file, a link, or pasted text.
      decide it yourself.
    - A question the new text answers: record the answer with `by` the
      document and `note` naming the section, then apply it like any answer.
+     One whose subject the new text removed: the same, with `choice` `other`.
    - The version line changed: `meta.doc_version`.
    - One `changes` entry per change, at the top: `src` the section, `refs`
      every ID you touched.

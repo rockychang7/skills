@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Python 3.9+ (standard library only) to run scripts/req.py."
 metadata:
   author: rockychang7
-  version: "0.1.1"
+  version: "0.1.2"
 ---
 
 # Analyzing Requirements
