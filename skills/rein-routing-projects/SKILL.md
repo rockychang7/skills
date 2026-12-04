@@ -107,10 +107,11 @@ writes with `--apply`. It refuses a place inside another git repository and a fo
    - **A project's documents** (plans, design notes, decision records): they do not belong in a router repository;
      move them back to their project, by whatever document rules the user follows.
 2. Wait for the user's yes on the table.
-3. Write the answers from the old configuration, then `route.mjs setup --router <hub> --answers <file> --adopt`;
-   preview, and `--apply` with the user's yes. Nothing is deleted: the generated block goes to the top of
-   `AGENTS.md` and the old text stays below it. Then carry out the table: delete what is now generated, move the
-   person's own rules below the markers.
+3. Write the answers from the old configuration, then `route.mjs setup --router <hub> --answers <file> --adopt`.
+   Show the user what it lists and wait: a yes to the table is not a yes to applying. With their yes to the preview,
+   run it again with `--apply`. Nothing is deleted: the generated block goes to the top of `AGENTS.md` and the old
+   text stays below it. Then carry out the table: delete what is now generated, move the person's own rules below
+   the markers.
 4. Section 1, steps 5 to 7.
 
 ## 3. Refresh after an upgrade
@@ -134,7 +135,8 @@ when the index is out of date, so the user rarely needs this section.
 
 ## When to stop and ask
 
-- Before building: the three questions. Before turning a hub into one: the table.
+- Before building: the three questions, then the preview. Before turning a hub into one: the table, then the preview.
+  A yes to one is not a yes to the next.
 - Before adding any file to a repository that is not the user's.
 - Before changing global configuration (user-level settings of any tool, global skill folders).
 - When `route.mjs` refuses.
