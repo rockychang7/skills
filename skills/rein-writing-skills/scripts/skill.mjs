@@ -542,6 +542,16 @@ function loadedSkills(calls) {
   return found;
 }
 
+// A skill the user calls by name ("/my-skill ...") is expanded into the turn: no Skill call shows it.
+function calledByName(said, known, found) {
+  const out = [...found];
+  for (const s of said) {
+    const name = (String(s).match(/^\/([\w:.-]+)/) || [])[1];
+    if (name && Array.isArray(known) && known.includes(name) && !out.includes(name)) out.unshift(name);
+  }
+  return out;
+}
+
 function git(cwd, ...args) {
   const r = spawnSync("git", ["-c", "user.name=skill-test", "-c", "user.email=skill-test@example.invalid", "-c", "core.autocrlf=false", ...args], { cwd, encoding: "utf8", windowsHide: true });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed in ${cwd}: ${(r.stderr || r.error || "").toString().trim()}`);
@@ -736,7 +746,7 @@ async function runCase(c, a, claude) {
     model: init.model || a.model || null, claude: init.claude_code_version || null,
     cost: +turns.reduce((n, t) => n + t.cost, 0).toFixed(4), seconds: turns.reduce((n, t) => n + t.seconds, 0),
     failed: turns.some((t) => t.error) || turns.length < said.length,
-    skillsLoaded: loadedSkills(calls), tools: calls.map((x) => x.name), blocked: blockedCount(events), changed,
+    skillsLoaded: calledByName(said, init.slash_commands, loadedSkills(calls)), tools: calls.map((x) => x.name), blocked: blockedCount(events), changed,
     turns: turns.map(({ reply, ...rest }) => rest), folder: root,
   };
   writeFileSync(join(root, "run.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
@@ -880,7 +890,8 @@ function absolutePaths(command) {
       t = t.replace(/^-{1,2}[\w-]+=/, "").replace(/^\d?>>?/, "");
       if (NULL_DEVICES.has(t.toLowerCase())) return;
       if (WIN && /^\/[a-zA-Z]\//.test(t)) t = `${t[1].toUpperCase()}:/${t.slice(3)}`;
-      if (/^[a-zA-Z]:[\\/]/.test(t) || /^\\\\/.test(t) || (!WIN && t.startsWith("/"))) found.push(t);
+      // A network path is \\host\share; "\\`name\\`" inside an escaped string is not one.
+      if (/^[a-zA-Z]:[\\/]/.test(t) || /^\\\\[\w.$-]+[\\/]/.test(t) || (!WIN && t.startsWith("/"))) found.push(t);
     });
   }
   return found;

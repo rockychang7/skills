@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/skill.mjs; its run and triggers commands also need Claude Code."
 metadata:
   author: rockychang7
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # Writing skills
@@ -15,7 +15,8 @@ not to do. It is not a lesson in what the agent already does well: every line ha
 and every rule has to come from the user.
 
 Talk to the user in the language they write in; this file being in English is no reason to switch. Write the skill
-in the language the user asks for; if they do not say, in the language of the skills next to it, or else theirs.
+in the language the user asks for; if they do not say, in the language of the other skills in the folder it goes
+into, or else theirs. This skill being in English is no reason to write in English.
 
 ## Done when
 
@@ -56,7 +57,8 @@ in the language the user asks for; if they do not say, in the language of the sk
    scripts and templates, and where it goes. If the user has not said where: in the project (`.claude/skills/<name>/`
    for Claude Code, `.agents/skills/<name>/` for Codex) or theirs alone (`~/.claude/skills/`, `~/.agents/skills/`).
    A repository of skills has its own place for them; follow it.
-4. **Write it** from `assets/SKILL.template.md`, by `references/writing.md`.
+4. **Write it** from `assets/SKILL.template.md`, by `references/writing.md`. Write what the design showed and no
+   more: a rule, section or pitfall that occurs to you while writing goes back to the user as yours before it goes in.
 5. **Check.** Run `check` and fix what it reports. Then read each line and ask: without it, would the agent do
    anything differently? If not, delete it.
 6. **Offer a test** by `references/testing.md`: which cases, roughly what it costs. Run only after a yes.
