@@ -20,7 +20,9 @@ another format, leave them as they are and write the new entry in English.
 
 - `changelog.mjs check` reports no problems for the new version.
 - The user saw the entry and the Release text.
-- No tag, push or GitHub Release was made before the user said yes to it.
+- After their yes, the entry (and the version file, when it was behind) is committed and tagged on this computer;
+  nothing before the yes.
+- Nothing was pushed and no GitHub Release was made: the user has the push command and the Release text.
 
 ## Running the script
 
@@ -76,18 +78,19 @@ another format, leave them as they are and write the new entry in English.
 2. **Write the entry** at the top of `CHANGELOG.md`, below `# Changelog`. Create the file with that heading when
    there is none.
 3. **Run `check`** and fix what it reports.
-4. **Show the user** the entry and the `print` output, and say which commit, tag, push and Release you would make.
-   After their yes: set the new version in the project's version file (`package.json`, `pyproject.toml`, ...) if it
-   is behind, commit it with the entry in the style of the previous release's commit, then tag with the project's
-   existing tag style (`v1.4.0` when earlier tags have the `v`), push, and create
-   the Release where the project's earlier Releases are, which for a private source is often a separate public
-   repository: `gh release create <tag> -R <owner/repo> --title <tag> --notes-file <file with the print output>`.
+4. **Show the user** the entry and the `print` output, and say which commit and tag you would make. After their yes:
+   set the new version in the project's version file (`package.json`, `pyproject.toml`, ...) if it is behind, commit
+   it with the entry in the style of the previous release's commit, then tag with the project's existing tag style
+   (`v1.4.0` when earlier tags have the `v`).
+5. **Stop there.** Do not push and do not create a GitHub Release, even when the user asked to "release": a
+   project's Releases usually carry built files and are made by its own CI or release script. Give the user the push
+   command and the `print` output as the Release text, and say where the project's earlier Releases are.
 
 When the user asks to bring the older entries into this format, rewrite them all and run `check --all`.
 
 ## When to stop and ask
 
-- Before a tag, a push or a GitHub Release: other people see them.
+- Before the release commit and the tag.
 - When there is no tag to start from, or the version is neither given nor in the project.
 
 ## Pitfalls
@@ -102,5 +105,5 @@ Seen in earlier releases of the user's projects:
 
 ## Output
 
-Tell the user the version, the file path, the check result, and the entry itself; then the tag, push and Release
-you are waiting to make, or the links to the ones made.
+Tell the user the version, the file path, the check result, and the entry itself; then the commit and tag you are
+waiting to make, or the ones made; then the push command and the Release text for them to use.
