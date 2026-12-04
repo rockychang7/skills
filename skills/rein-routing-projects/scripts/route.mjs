@@ -331,6 +331,21 @@ function headOf(text, lines, chars) {
   return keep.length > chars ? `${keep.slice(0, chars)}…` : keep;
 }
 const firstFile = (dir, test) => { const e = entries(dir).find((x) => x.isFile() && test(x.name)); return e ? read(path.join(dir, e.name)) : null; };
+// The start of the file a project runs from: without a README, its opening comment is often the only line saying
+// what the project is for.
+const ENTRY_NAMES = ['index.js', 'cli.js', 'main.js', 'server.js', 'app.js', 'src/index.js', 'src/index.ts', 'src/cli.js',
+  'src/main.ts', 'main.py', '__main__.py', 'app.py', 'main.go', 'src/main.rs', 'src/lib.rs'];
+function entryOf(dir, pkg) {
+  const named = [];
+  if (pkg && typeof pkg.bin === 'string') named.push(pkg.bin);
+  else if (pkg && pkg.bin && typeof pkg.bin === 'object') named.push(...Object.values(pkg.bin));
+  if (pkg && typeof pkg.main === 'string') named.push(pkg.main);
+  for (const rel of [...named, ...ENTRY_NAMES]) {
+    const f = path.join(dir, String(rel));
+    try { if (fs.statSync(f).isFile()) return { file: String(rel).replace(/\\/g, '/').replace(/^\.\//, ''), head: headOf(read(f), 12, 600) }; } catch { /* next */ }
+  }
+  return undefined;
+}
 
 function cmdEvidence(args) {
   const { router, conf } = loadRouter(args);
@@ -347,6 +362,7 @@ function cmdEvidence(args) {
       readme: headOf(firstFile(p.dir, (n) => /^readme(\.|$)/i.test(n)), 25, 1200),
       rules: headOf(read(path.join(p.dir, 'AGENTS.md')) || read(path.join(p.dir, 'CLAUDE.md')), 10, 500),
       package: pkg ? { name: pkg.name, description: pkg.description, bin: pkg.bin } : undefined,
+      entry: entryOf(p.dir, pkg),
       maven: pom ? { artifactId: pom.artifactId, name: pom.name, description: pom.description } : undefined,
       top: entries(p.dir).filter((e) => !e.name.startsWith('.')).map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).slice(0, 30),
       remote: isGit ? git(p.dir, 'remote', 'get-url', 'origin').replace(/^(https?:\/\/)[^@/]+@/, '$1') : '',

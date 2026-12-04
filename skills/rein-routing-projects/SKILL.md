@@ -83,10 +83,11 @@ writes with `--apply`. It refuses a place inside another git repository and a fo
    a name and how to check it). If the user wants things kept apart, say it means one router repository per set.
 3. **Write the answers** to a temporary file outside every project, in the format of
    `assets/templates/router.example.json` (`language`, `roots`, `tools`, optional `checks`).
-4. **Preview, then build.** `route.mjs setup --router <place> --answers <file>`. Show the user what it lists. With
-   their yes, run it again with `--apply`: it creates the repository, `router.json`, the rules, a `README.md` saying
-   how to start each tool there, the Claude Code settings that let a session there reach the project folders (and make
-   edits to work-inside projects ask first; every scan keeps that list current), and runs the first scan.
+4. **Preview, then build.** `route.mjs setup --router <place> --answers <file>`. Show the user what it lists and
+   wait: answering the three questions is not a yes to building. With their yes, run it again with `--apply`: it creates
+   the repository, `router.json`, the rules, a `README.md` saying how to start each tool there, the Claude Code settings
+   that let a session there reach the project folders (and make edits to work-inside projects ask first; every scan
+   keeps that list current), and runs the first scan.
 5. **Describe the projects**: follow `references/describing-projects.md` for every project the scan lists as
    without a description.
 6. **Commit** in the router repository. Do not push; suggest a private remote and leave pushing to the user.

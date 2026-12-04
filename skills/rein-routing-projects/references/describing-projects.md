@@ -7,7 +7,8 @@ corrected by the user.
 `route.mjs` below is the command written at the top of the router repository's `AGENTS.md`.
 
 1. `route.mjs evidence` prints, for up to 20 projects without a description, the start of the README, the rule file,
-   package or Maven metadata, the top-level files, the remote and the last commit date. `--limit N` shows more; naming
+   package or Maven metadata, the start of the file it runs from, the top-level files, the remote and the last commit
+   date. `--limit N` shows more; naming
    projects shows those.
 2. For each project write one sentence in the router repository's language: what it is, and when someone would pick
    it. Keep it short (about 25 English words, or 50 Chinese characters).
