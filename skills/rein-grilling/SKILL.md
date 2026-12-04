@@ -26,8 +26,9 @@ language, use that one, the template labels below included.
 1. **Look up the facts first.** Whatever the code, the files, the tools or the web can answer, find out yourself;
    ask the user only for decisions. A lookup that takes a while holds back only the questions that depend on it.
 2. **Ask a round**, in the format below: at most 5 questions, none of which depends on the answer to another in the
-   same round; the rest wait for a later round. Numbers run on from the last round (Q6 after Q5), so a number
-   the user answers by never means two questions.
+   same round; the rest wait for a later round. Numbers run on through the whole conversation (Q6 after Q5), across
+   rounds and across the parts of a split subject: a new part is not a new interview. A number the user answers by
+   never means two questions.
 3. **Ask the next round** from the answers. An answer can open new questions or change old ones; when it changes a
    question already settled, ask that one again.
 4. **Stop asking** when nothing is left to decide, or when the user says to stop ("先这样", "enough"). Show the
@@ -68,6 +69,7 @@ answer is a value only the user can know (a price, a name, a date), still recomm
 | The questions run out and the agent starts building | Show the decision list and wait. Running out of questions is not the user's go-ahead |
 | Asking the user something a file or a command could answer | Look it up, and use what you found in the recommendation |
 | The user answers "I don't know" | Mark it open with what would settle it. Do not pick for them |
+| Starting the next part of a split subject at Q1 | Go on from the last number used in this conversation |
 
 ## Output
 
