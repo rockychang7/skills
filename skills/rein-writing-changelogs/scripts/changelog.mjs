@@ -19,7 +19,8 @@ Format checked:
   ### Fixed                         or, for an entry in Chinese:
   ### Changed                         不兼容改动, 新增, 修复, 调整, 验证
   ### Verification
-Also: no text before the first section, no empty section, no commit hashes.
+Also: no text before the first section, no empty section, no commit hashes or commit messages,
+and every breaking change says how to upgrade ("To upgrade: ...", in Chinese "升级方法：...").
 
 Exit codes: 0 no problems / printed, 1 problems found / version not found, 2 wrong usage or no file.
 Examples:
@@ -33,6 +34,8 @@ const SECTIONS = {
 };
 const VERSION_HEADING = /^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) - (\d{4}-\d{2}-\d{2})$/;
 const ANY_VERSION = /^#{1,2}\s+\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?/;
+const COMMIT_MSG = /^\s*[-*]\s+(?:feat|fix|chore|refactor|docs|test|perf|build|ci|style)(?:\([^)]*\))?!?:\s/i;
+const UPGRADE = /to upgrade|upgrad|migrat|升级|迁移/i;
 const HASH = /(?<![0-9A-Za-z#])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9A-Za-z])/;
 
 function readLines(file) {
@@ -94,6 +97,16 @@ function validDate(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
+// List items between two lines: { line (0-based), text } with their continuation lines joined.
+function items(lines, from, to) {
+  const out = [];
+  for (let i = from; i < to; i++) {
+    if (/^\s*[-*]\s+/.test(lines[i])) out.push({ line: i, text: lines[i] });
+    else if (out.length && lines[i].trim() && /^\s+/.test(lines[i])) out[out.length - 1].text += " " + lines[i].trim();
+  }
+  return out;
+}
+
 function checkEntry(lines, e, add) {
   const at = e.start + 1;
   const m = e.heading.raw.match(VERSION_HEADING);
@@ -137,6 +150,15 @@ function checkEntry(lines, e, add) {
     if (!lines.slice(h.line + 1, end).some((l) => l.trim())) {
       add(h.line + 1, `"### ${h.text}" is empty. Remove the section when it has nothing.`);
     }
+    if (idx === 0) {
+      for (const item of items(lines, h.line + 1, end)) {
+        if (!UPGRADE.test(item.text)) {
+          add(item.line + 1, lang === "zh"
+            ? "a breaking change that does not say how to upgrade. End it with \"升级方法：<what the user does>\"."
+            : "a breaking change that does not say how to upgrade. End it with \"To upgrade: <what the user does>\".");
+        }
+      }
+    }
   });
 
   let fence = false;
@@ -144,6 +166,7 @@ function checkEntry(lines, e, add) {
     if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
     if (fence) continue;
     const text = lines[i].replace(/`[^`]*`/g, "").replace(/\]\([^)]*\)/g, "]");
+    if (COMMIT_MSG.test(lines[i])) add(i + 1, "this item is a commit message. Say what a user notices instead.");
     const h = text.match(HASH);
     if (h) add(i + 1, `"${h[0]}" looks like a commit hash. Say what changed for the user instead.`);
   }

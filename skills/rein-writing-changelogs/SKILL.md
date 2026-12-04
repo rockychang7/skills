@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/changelog.mjs."
 metadata:
   author: rockychang7
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Writing changelogs
@@ -76,8 +76,10 @@ another format, leave them as they are and write the new entry in English.
 2. **Write the entry** at the top of `CHANGELOG.md`, below `# Changelog`. Create the file with that heading when
    there is none.
 3. **Run `check`** and fix what it reports.
-4. **Show the user** the entry and the `print` output, and say which tag, push and Release you would make. After
-   their yes: tag with the project's existing tag style (`v1.4.0` when earlier tags have the `v`), push, and create
+4. **Show the user** the entry and the `print` output, and say which commit, tag, push and Release you would make.
+   After their yes: set the new version in the project's version file (`package.json`, `pyproject.toml`, ...) if it
+   is behind, commit it with the entry in the style of the previous release's commit, then tag with the project's
+   existing tag style (`v1.4.0` when earlier tags have the `v`), push, and create
    the Release where the project's earlier Releases are, which for a private source is often a separate public
    repository: `gh release create <tag> -R <owner/repo> --title <tag> --notes-file <file with the print output>`.
 
