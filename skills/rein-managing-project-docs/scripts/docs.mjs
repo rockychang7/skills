@@ -1171,7 +1171,7 @@ function cmdSetup(args) {
       const localReg = path.join(CONFIG_DIR, 'projects.json');
       const carried = fs.existsSync(localReg) ? JSON.parse(fs.readFileSync(localReg, 'utf8')) : null;
       const n = carried ? Object.keys(carried.projects || {}).length : 0;
-      act(`create the store ${show(store)}: git init, README.md, .gitignore, registry projects.json${n ? ` (moving in the ${n} projects already registered on this computer)` : ''}`, () => {
+      act(`create the store ${show(store)}: git init, README.md, .gitignore, registry projects.json${n ? ` (moving in the ${n} projects already registered on this computer)` : ''}, committed once`, () => {
         fs.mkdirSync(path.join(store, 'projects'), { recursive: true });
         fs.writeFileSync(path.join(store, 'projects', '.gitkeep'), '');
         if (!repoRoot(store)) git(['init', '-q'], store);
@@ -1181,8 +1181,10 @@ function cmdSetup(args) {
         const reg = carried ? upgradeRegistry({ ...carried, projects: carried.projects || {} }) : { version: 2, projects: {} };
         fs.writeFileSync(path.join(store, 'projects.json'), JSON.stringify(reg, null, 2) + '\n');
         if (carried) fs.renameSync(localReg, localReg + '.moved');
+        const committed = git(['add', '-A'], store) !== null && git(['commit', '-q', '-m', 'Create the store'], store) !== null;
+        if (!committed) notes.push(`The store was created but not committed (git refused; is user.name / user.email set?). Commit once in ${show(store)} by hand.`);
       });
-      notes.push('After the store is created: commit once in the store and push it to a private remote. The user pushes; neither the script nor the agent does.');
+      notes.push('Push the store to a private remote yourself: neither the script nor the agent pushes.');
     }
   }
 

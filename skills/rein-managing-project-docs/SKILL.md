@@ -42,6 +42,8 @@ Three rules hold throughout:
 
 ## Done when
 
+- Setting up this computer: before the first question, the user was told what you found: where their projects live,
+  how they are named, and any old repository they used for documents.
 - `docs.mjs check` shows no ✗ (tell the user about each `!`; do not act on them unasked).
 - In a project that does not commit `docs/process/`: `docs.mjs backup` ran after the last change. It commits in the
   store and never pushes; the user pushes. If it cannot commit (some tools may not change `.git/`), do not work around
@@ -59,17 +61,17 @@ writes only with `--apply`; `init`, `backup` and `restore` take `--dry-run`.
 | Situation | What to do |
 | --- | --- |
 | "Set up my project documents", the skill was just installed, or `where` says this computer is not set up | [1. Set up this computer](#1-set-up-this-computer) |
-| A new computer: "connect to my store at …" | Section 1, step 3, then [9](#9-back-up-and-restore) for each project |
+| A new computer: "connect to my store at …" | Section 1, step 3; then read `references/backup-restore.md` and restore each project |
 | `where` says the project is not decided; or "new project"; or the user says whether this project's documents are committed | [2. Register a project](#2-register-a-project) |
 | `where` says the switch comes from a group rule and the project is not registered, or `docs/process/` is not ignored on this computer yet | `docs.mjs init` (no flag, no question), then go on with the work |
 | `where` says the project is not managed | Follow the project's own rule files for documents; do nothing here |
 | "All company repositories the same way", "everything under this folder keeps its own rules" | [3. Group rules](#3-group-rules) |
 | "From now on commit the docs", "keep the docs out of the repo", "keep this one out" | [4. Change the switch](#4-change-the-switch) |
 | "This is done, wrap it up" | [5. Wrap up finished work](#5-wrap-up-finished-work) |
-| "The docs are a mess", documents from version 0.1 (`docs/work/`, the store as the main copy), an old repository of documents to bring in | [6. Tidy up scattered documents](#6-tidy-up-scattered-documents) |
+| "The docs are a mess", documents from version 0.1 (`docs/work/`, the store as the main copy), an old repository of documents to bring in | Read `references/tidy-up.md` first, then follow it |
 | "Add AGENTS.md / an architecture doc", a new project needs its own documents, `check` reports `own-docs`, `docs-map` or `long-rules` | [7. The project's own documents](#7-the-projects-own-documents) |
-| An explainer, a test record or research written as a web page | [8. Pages in HTML](#8-pages-in-html) |
-| "Back up the docs", "bring the docs back", `backup` stopped, a second computer | [9. Back up and restore](#9-back-up-and-restore) |
+| An explainer, a test record or research written as a web page | Read `references/html-pages.md` first, then follow it |
+| "Back up the docs", "bring the docs back", `backup` stopped, a second computer | Read `references/backup-restore.md` first, then follow it |
 | A product requirement document to analyze | Not this skill: the requirements skill (rein-analyzing-requirements). Its folder: when it asks, offer `docs/process/requirements/` and let the user choose; use it only when they do not say. This skill does not check inside it |
 
 ## 1. Set up this computer
@@ -93,12 +95,14 @@ writes only with `--apply`; `init`, `backup` and `restore` take `--dry-run`.
      something else (for an Obsidian user, "vault" means their notes).
    - Remote: must be private; which account is the user's choice.
 5. **Preview, then apply.** Run `docs.mjs setup --store <path>` (or `--no-store`) and show the user the steps it
-   prints, as printed: a summary written from this section is not a preview. After a yes, run it again with `--apply`. It creates or connects the store, writes the config file and installs the
-   global rule for Claude Code and Codex. Nothing else.
+   prints, as printed: a summary written from this section is not a preview. After a yes, run it again with
+   `--apply`. It creates (and commits once) or connects the store, writes the config file and installs the global
+   rule for Claude Code and Codex. Nothing else.
 6. **Permissions** (with a store): add the store's path to Claude Code's `~/.claude/settings.json`
    (`permissions.additionalDirectories`) and Codex's `~/.codex/config.toml` (`writable_roots` under
-   `[sandbox_workspace_write]`). These are global settings: ask in a message of their own once setup has run (a yes to
-   the setup preview does not cover them), change only after a yes, use forward slashes on Windows. Without them an agent in a sandbox may not be allowed to run `docs.mjs backup`.
+   `[sandbox_workspace_write]`). These are global settings: ask in a message of their own once setup has run (a yes
+   to the setup preview does not cover them), change only after a yes, use forward slashes on Windows. Without them
+   an agent in a sandbox may not be allowed to run `docs.mjs backup`.
 7. **Optional, only after asking:** add `.scratch/` to the user's global git ignore file (it then applies to every
    repository without touching any project).
 8. Tell the user: the rule takes effect in new sessions; they push a new store to its remote themselves.
@@ -200,34 +204,8 @@ the material the tool does not take.
 
 ## 6. Tidy up scattered documents
 
-In one project, documents from version 0.1 of this skill, or an old repository of documents the user made before.
-
-1. `docs.mjs check` and work through what it lists. An old documents repository: first work out which project each
-   folder belongs to; register unregistered projects by section 2.
-2. For every item, say where it would go and what it would be called; put it all in one table for the user and act
-   only after a yes.
-3. **The project's own documents under other names** (`check` says `own-docs-name`: an `ARCHITECTURE.md` at the root,
-   a `docs/conventions.md`): the table proposes the fixed name and lists every line that points at the old one
-   (`AGENTS.md`, `CLAUDE.md`, README); after a yes, rename and fix those lines, nothing else. Files the project's own
-   rule files use under a name of their own (a spec-driven workflow's `SPEC.md` and `TASKS.md`) stay as they are:
-   add their paths to `allow` (`docs.mjs init --allow <path>`) so the checks let them through.
-4. Cannot tell the type (one file mixes a plan and a decision): put the whole file in `docs/process/notes/`; do not
-   split it.
-5. Documents leaving the repository that were committed stay in history: tell the user as in section 4.
-6. The repository has the user's uncommitted or staged changes: do not move tracked files there (your renames would
-   end up in their next commit). List what would move and leave it for when their work is committed.
-7. Whether to delete or archive an emptied old repository is the user's call.
-
-**From version 0.1.** The registry is converted when read (four types in the repository → `--commit`; all in the
-store → `--no-commit`; a mix → not decided, ask). The documents move by hand, with the table of step 2:
-
-- `docs/work/`, `docs/decisions/`, `docs/notes/` in the repository → `docs/process/` (same names). `docs/internals/`:
-  a page explaining something to the user → `docs/process/explain/`; a code map or conventions for agents → the
-  project's own (`docs/ARCHITECTURE.md`, `docs/CONVENTION.md`).
-- The store's `projects/<project>/{work,decisions,notes}` → the project's `docs/process/`. `internals/` there: same
-  split as above; agent-facing ones go back to the project's own places, and the rule files point there again.
-- Then `docs.mjs init` and `docs.mjs backup --force` once (the store's copy becomes the copy of `docs/process/`; the
-  old layout stays in its history).
+Read `references/tidy-up.md` before moving anything: the steps, the table the user approves, and moving documents
+from version 0.1.
 
 ## 7. The project's own documents
 
@@ -257,43 +235,12 @@ Names and places are fixed; content is the project's. Skeletons are in `assets/t
 
 ## 8. Pages in HTML
 
-Markdown is the default. An explainer, a test record or research may be a web page when it needs a picture, a filter,
-or reads better laid out. Plans and decision records stay Markdown. Page drafts of a product (mockups) follow the
-product, not these templates.
-
-| Page | Template | Goes to |
-| --- | --- | --- |
-| How something works | `assets/templates/explain.html` | `docs/process/explain/<topic>.html` |
-| What was tested, the verdict, the evidence | `assets/templates/test.html` | `docs/process/work/<date>-<short-name>/test.html` |
-| A question, what was found, how sure each finding is | `assets/templates/note.html` | `docs/process/notes/<date>-<short-name>.html` |
-
-1. Copy the template. Set `<html lang>`, the title and every word a reader sees in the user's language, the `ui-text`
-   block included.
-2. Keep the parts that fit, delete the rest; each part has a comment saying what it is for. Write real content; the
-   facts table on the cover says what the page is based on (files, version, date), so a reader can tell whether it is
-   still true.
-3. Keep both style blocks and the script as they are. Styles for this page only go at the end of the second style
-   block. Colours carry meaning only: blue is the one accent (links, where you are); green passed or confirmed; amber
-   needs attention; red failed; purple inferred. The look matches the requirement pages on purpose.
-4. One file, nothing loaded from the network. Pictures are inline SVG with the template's classes, so both themes
-   stay readable.
+Read `references/html-pages.md` before writing a page: which template, where it goes, what to keep.
 
 ## 9. Back up and restore
 
-The project's `docs/process/` is the original; the store holds a copy. Copying goes one way, from the project to the
-store.
-
-- **Back up**: `docs.mjs backup` (one project) or `docs.mjs backup --all` (every project listed for this computer). It
-  commits in the store and never pushes; say so, and leave pushing to the user.
-- **New computer or wiped folder**: `docs.mjs init` (no question), then `docs.mjs restore`.
-- **`backup` stopped**: it says why; do what it says, and never use `--force` unless the user said to overwrite.
-  - The store's copy changed since this computer's last backup (another computer's backup was pulled in): run
-    `docs.mjs restore`, then `backup`.
-  - `restore` lists files changed on both sides: show the user both versions (the store's is under
-    `<store>/projects/<project>/`); put the content they choose in `docs/process/`; then `docs.mjs backup --force`.
-  - The store's copy has uncommitted changes (someone edited it by hand): show the user; they decide which side wins.
-- **Pulling and pushing the store** between computers is the user's: `git pull` / `git push` in the store. Suggest it
-  when they switch computers; do not run it unasked.
+`docs.mjs backup` commits in the store and never pushes. For a new computer, a wiped folder, or a `backup` that
+stopped, read `references/backup-restore.md` first.
 
 ## When to stop and ask
 
