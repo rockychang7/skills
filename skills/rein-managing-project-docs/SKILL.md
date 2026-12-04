@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/docs.mjs. The global rule is installed for Claude Code and Codex."
 metadata:
   author: rockychang7
-  version: "0.2.0"
+  version: "0.2.1"
 ---
 
 # Managing Project Documents
@@ -27,7 +27,8 @@ Talk to the user in the language they write in, from the first question on; this
 to switch.
 
 The full conventions are in `references/conventions.md`; what to check by hand when changing a project's switch is in
-`references/checklist.md`; templates are in `assets/templates/`.
+`references/checklist.md`; the global rule `setup` installs, and what to keep when changing it, is in
+`references/rule-template.md`; templates are in `assets/templates/`.
 
 Three rules hold throughout:
 
@@ -45,7 +46,7 @@ Three rules hold throughout:
 - In a project that does not commit `docs/process/`: `docs.mjs backup` ran after the last change. It commits in the
   store and never pushes; the user pushes. If it cannot commit (some tools may not change `.git/`), do not work around
   it: tell the user which step did not happen and the command it printed.
-- The reply says which files were created, moved or deleted, and where they are now.
+- The reply says what [Output](#output) lists.
 
 ## Running the script
 
@@ -91,13 +92,13 @@ writes only with `--apply`; `init`, `backup` and `restore` take `--dry-run`.
      not clash with folders or repositories already on this computer, or with words their tools already use for
      something else (for an Obsidian user, "vault" means their notes).
    - Remote: must be private; which account is the user's choice.
-5. **Preview, then apply.** `docs.mjs setup --store <path>` (or `--no-store`); show its steps to the user as they are;
-   after a yes, run it again with `--apply`. It creates or connects the store, writes the config file and installs the
+5. **Preview, then apply.** Run `docs.mjs setup --store <path>` (or `--no-store`) and show the user the steps it
+   prints, as printed: a summary written from this section is not a preview. After a yes, run it again with `--apply`. It creates or connects the store, writes the config file and installs the
    global rule for Claude Code and Codex. Nothing else.
 6. **Permissions** (with a store): add the store's path to Claude Code's `~/.claude/settings.json`
    (`permissions.additionalDirectories`) and Codex's `~/.codex/config.toml` (`writable_roots` under
-   `[sandbox_workspace_write]`). These are global settings: ask first, change only after a yes, use forward slashes
-   on Windows. Without them an agent in a sandbox may not be allowed to run `docs.mjs backup`.
+   `[sandbox_workspace_write]`). These are global settings: ask in a message of their own once setup has run (a yes to
+   the setup preview does not cover them), change only after a yes, use forward slashes on Windows. Without them an agent in a sandbox may not be allowed to run `docs.mjs backup`.
 7. **Optional, only after asking:** add `.scratch/` to the user's global git ignore file (it then applies to every
    repository without touching any project).
 8. Tell the user: the rule takes effect in new sessions; they push a new store to its remote themselves.
@@ -322,3 +323,8 @@ store.
 | Inferring a group rule from several similar projects | Ask; rules come from the user's words only |
 | Writing into `.rein/`, `openspec/` or another tool's folder by hand | Use the tool's commands; if the tool cannot be used, tell the user |
 | Talking to the user in English because this skill is in English | Talk in the user's language; write titles and text in documents in their language too |
+
+## Output
+
+Tell the user, in their language: which files were created, moved or deleted, and where they are now; what was
+backed up, and that nothing was pushed; what is left for them (a `!` from `check`, a push, a question still open).

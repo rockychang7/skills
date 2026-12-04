@@ -5,6 +5,21 @@ where project documents go: other tools and repositories that need it link here 
 It is the same for every person and every project. Only two things differ per person, and neither is written here:
 the store's name and place (in the config file), and whether each project commits `docs/process/` (in the registry).
 
+## Contents
+
+- In one minute
+- Where everything is
+- The project's own documents
+- What goes in docs/process/
+- Names and status
+- How a project's switch is decided
+- Backup and restore
+- When a document is out of date
+- Projects that use a tool with its own document home
+- The tool
+- Moving to another computer
+- What never goes in docs/process/ or the store
+
 ## In one minute
 
 - **Every project keeps its documents under `docs/`, named the same way everywhere.**
