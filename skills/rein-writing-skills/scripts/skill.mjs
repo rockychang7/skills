@@ -244,6 +244,7 @@ const HEADINGS = [
   ["output", /\boutput\b|hand ?over|deliver|\breport\b|输出|交付|交给用户|回复/i,
     "no section says what the agent hands over. Add an 'Output' section: what the reply or the files look like."],
 ];
+const SMALL_BODY = 40; // body lines below which the done / stop / output section warnings stay quiet
 const SHOUT = /\b(?:MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|REQUIRED)\b|务必|硬性要求|绝对不|一定要|严禁/g;
 const PATH_REF = /(?<![\w./\\-])((?:references|scripts|assets|agents)\/[^\s`'"()<>[\]{},;:*|]+)/g;
 const MD_LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
@@ -362,8 +363,11 @@ function checkSkill(target) {
       if (!existsSync(join(dir, p))) add("error", "SKILL.md", at, "link.missing", `${p} does not exist in the skill folder. Fix the path, or create the file.`);
     }
   });
-  for (const [key, re, msg] of HEADINGS) {
-    if (!headings.some((h) => re.test(h))) add("warning", "SKILL.md", 0, "body." + key, msg);
+  // A small skill is fine without these sections; warning about them only pushes it to grow.
+  if (bodyLines >= SMALL_BODY) {
+    for (const [key, re, msg] of HEADINGS) {
+      if (!headings.some((h) => re.test(h))) add("warning", "SKILL.md", 0, "body." + key, msg);
+    }
   }
   const shouted = shouts.reduce((n, s) => n + s.words.length, 0);
   if (shouted >= 3) {

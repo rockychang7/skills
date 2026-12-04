@@ -21,8 +21,8 @@ into, or else theirs. This skill being in English is no reason to write in Engli
 ## Done when
 
 - `skill.mjs check <skill folder>` reports no error, and every warning is fixed or the user knows why it stays.
-- Every rule in the skill traces to the user's material or answers. Anything you proposed was shown to them as
-  yours, and they said yes.
+- Every rule in the skill traces to the user's material or answers. Nothing is in the files that the user did not see
+  in the design or say yes to afterwards: something written in first and then offered for deletion does not count.
 - The user saw the design (a new skill) or the before and after (a change) before any file was written.
 - A change answers one failure the user described, and the skill grew only by what that failure needs.
 - The reply says what [Output](#output) lists.
@@ -57,8 +57,10 @@ into, or else theirs. This skill being in English is no reason to write in Engli
    scripts and templates, and where it goes. If the user has not said where: in the project (`.claude/skills/<name>/`
    for Claude Code, `.agents/skills/<name>/` for Codex) or theirs alone (`~/.claude/skills/`, `~/.agents/skills/`).
    A repository of skills has its own place for them; follow it.
-4. **Write it** from `assets/SKILL.template.md`, by `references/writing.md`. Write what the design showed and no
-   more: a rule, section or pitfall that occurs to you while writing goes back to the user as yours before it goes in.
+4. **Write it** from `assets/SKILL.template.md`, by `references/writing.md`. Write only what the design showed, in its
+   words, and leave out the template's sections it did not list. Anything that occurs to you while writing stays out
+   of the file, down to a clause: a rule, a section, a pitfall, an extra "even when" in the description, an emphasis
+   such as "even if it looks wrong to you". List it in your reply as your suggestion, and add it only after a yes.
 5. **Check.** Run `check` and fix what it reports. Then read each line and ask: without it, would the agent do
    anything differently? If not, delete it.
 6. **Offer a test** by `references/testing.md`: which cases, roughly what it costs. Run only after a yes.
@@ -99,7 +101,7 @@ Seen in test runs of agents writing and changing skills without this one:
 | No "Not for" in the description | Name the nearest tasks or skills that should take a look-alike request |
 | Adding a list of trigger phrases to the description | One situation per kind of request, and one "even when". The description is read in every session, and every extra word pulls in look-alike requests |
 | `必须`, `禁止`, `硬性要求`, `MUST`, `NEVER` | Say why in a clause. Keep a hard word only for a rule agents break under pressure |
-| Rules the user never gave ("no emoji", "150–400 字") slip in while writing | Take them out, or list them as yours and ask |
+| Rules the user never gave ("no emoji", "150–400 字") slip in while writing | Keep them out of the file; list them in the reply as yours and add them only after a yes |
 | Checking a fix by asking again in the same session | Use a new session: skills are listed when it starts. Also try a look-alike request that must not load it |
 
 ## Output

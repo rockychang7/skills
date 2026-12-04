@@ -65,7 +65,9 @@ In this order (the template has it):
 7. **Pitfalls**: a table from situation to what to do, each row from a real correction or failure.
 8. **Output**: what the reply or the files look like; a template file in `assets/` for anything long.
 
-Aim for under 150 lines. What only some runs need goes into `references/`, with a line saying when to read it.
+Aim for under 150 lines. What only some runs need goes into `references/`, with a line saying when to read it. A
+small skill (under 40 lines) keeps only the sections it needs; `check` does not ask it for Done when, stopping or
+Output.
 
 Leave out:
 
