@@ -5,7 +5,7 @@ disable-model-invocation: true
 license: MIT
 metadata:
   author: rockychang7
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # Grilling
@@ -26,12 +26,13 @@ language, use that one, the template labels below included.
 1. **Look up the facts first.** Whatever the code, the files, the tools or the web can answer, find out yourself;
    ask the user only for decisions. A lookup that takes a while holds back only the questions that depend on it.
 2. **Ask a round**, in the format below: at most 5 questions, none of which depends on the answer to another in the
-   same round; the rest wait for a later round.
+   same round; the rest wait for a later round. Numbers run on from the last round (Q6 after Q5), so a number
+   the user answers by never means two questions.
 3. **Ask the next round** from the answers. An answer can open new questions or change old ones; when it changes a
    question already settled, ask that one again.
 4. **Stop asking** when nothing is left to decide, or when the user says to stop ("先这样", "enough"). Show the
    decision list and wait for their confirmation.
-5. **Save the list only when asked**, as a Markdown file in the project's `docs/process/`.
+5. **Save the list only when asked**, as `docs/process/decisions/YYYY-MM-DD-<short-name>.md` in the project.
 
 ### The round
 
@@ -47,6 +48,9 @@ language, use that one, the template labels below included.
 
 Word every question so it ends in "按推荐来吗？": the user answers each by number with 同意, 不同意, or
 "改成……". A question worded the other way round makes "yes" reject the recommendation.
+
+The recommendation is one answer. "C 或 A" leaves the question open, and a 同意 to it settles nothing. When the
+answer is a value only the user can know (a price, a name, a date), still recommend one and say what it is based on.
 
 ## When to stop and ask
 
