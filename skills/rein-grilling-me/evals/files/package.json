@@ -1,0 +1,8 @@
+{
+  "name": "inkpond",
+  "version": "0.6.2",
+  "description": "A small self-hosted blog: Markdown posts, comments, RSS",
+  "main": "src/server.js",
+  "scripts": { "start": "node src/server.js", "test": "node --test" },
+  "dependencies": { "express": "^4.19.2", "marked": "^12.0.0", "better-sqlite3": "^11.0.0" }
+}

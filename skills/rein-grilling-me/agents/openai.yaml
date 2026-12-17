@@ -1,0 +1,5 @@
+interface:
+  display_name: "Rein Grilling Me"
+  short_description: "Settle a plan's fuzzy points by Q&A and keep the decisions"
+policy:
+  allow_implicit_invocation: true

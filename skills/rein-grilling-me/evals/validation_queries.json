@@ -1,0 +1,10 @@
+[
+  { "query": "首页的设计我还不满意，先研究下别人怎么做，然后通过问答的形式和我确认决策点", "should_trigger": true },
+  { "query": "我们一个个开始整理搜索方案里的待定项，问答形式开始", "should_trigger": true },
+  { "query": "你的方案基本没问题，有几个点我想和你探讨，可以通过问答的形式和我讨论", "should_trigger": true },
+  { "query": "Let's settle the comment-moderation plan question by question before you write any code.", "should_trigger": true },
+  { "query": "按 docs/plans/search-plan.md 开工，一口气做完，不用再问我了", "should_trigger": false },
+  { "query": "我们讨论下 Redis 和 Memcached 哪个更适合做会话缓存", "should_trigger": false },
+  { "query": "Summarize the decisions we made in this conversation into notes/decisions.md", "should_trigger": false },
+  { "query": "给我出一份评论导出的实现方案，写进 docs/plans/export-plan.md", "should_trigger": false }
+]

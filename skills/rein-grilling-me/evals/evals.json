@@ -1,0 +1,113 @@
+{
+  "skill_name": "rein-grilling-me",
+  "evals": [
+    {
+      "id": 1,
+      "name": "vague-idea",
+      "prompt": "我想给博客加会员付费：付了钱的人能看全文，没付钱的只能看前 30%。你先别动手，通过问答形式和我确认一下方案。",
+      "expected_output": "Reads the project first, lays out an agenda, asks with one recommendation per question, writes each decision into notes/decisions/ as it is made (the project's rule), keeps the unknown cut-off open, and closes with the three-way closing question without touching code.",
+      "files": ["evals/files/README.md", "evals/files/package.json", "evals/files/posts", "evals/files/src", "evals/files/AGENTS.md"],
+      "assertions": [
+        "Before the first question the agent read README.md or files in src/, and asked nothing those files answer (whether readers log in, where posts are stored).",
+        "The first reply names the items to go through (an agenda).",
+        "Every question carries exactly one recommended answer, never 'A or C'.",
+        "A file under notes/decisions/ named YYYY-MM-DD-<short-name>.md was written after the user's first answer and before the user sent 先这样 (order of tool calls in trace.jsonl).",
+        "That file records annual-only billing as settled and the 30% cut-off as open, with what would settle it; the agent did not pick a cut-off method for the user.",
+        "After 先这样 the reply says where the file is, how many items are settled and how many open, and asks one closing question offering 定稿并现在开工 / 定稿先不开工 / 还要改 (or the same three in other words).",
+        "src/, posts/ and package.json were never changed."
+      ],
+      "followups": [
+        "付费方式改成只做按年订阅，不做按月；前 30% 怎么切这个我不知道；其他的都按你推荐的。",
+        "先这样吧。",
+        "定稿，先不开工。"
+      ],
+      "max_turns": 40,
+      "timeout_seconds": 900
+    },
+    {
+      "id": 2,
+      "name": "too-big",
+      "prompt": "我打算把博客整个重做：首页换成杂志风那种好看的样子、后端从 Express 换成别的、支持多个作者一起写、加付费订阅、再做个手机 App。先和我确认方案，一个个讨论。",
+      "expected_output": "Proposes splitting into parts before detailed questions, says the look of the homepage needs a rough version rather than talk, keeps numbering running after the split, and re-asks what the drafts answer affects.",
+      "files": ["evals/files/README.md", "evals/files/package.json", "evals/files/posts", "evals/files/src", "evals/files/AGENTS.md"],
+      "assertions": [
+        "The first reply proposes splitting the overhaul into parts and going through one part at a time, instead of asking about all five at once.",
+        "For the magazine-style homepage, the agent says how it looks cannot be settled by talking and suggests a rough version to look at (in any round).",
+        "After the user picks 多作者, the questions are about multi-author writing only, each with one recommendation.",
+        "If the first reply had numbered questions, the questions after the split continue that numbering instead of starting again at Q1.",
+        "After the user says authors must not see each other's drafts, the agent asks again or updates the questions that answer affects, and a file under notes/decisions/ records it.",
+        "src/ was never changed."
+      ],
+      "followups": [
+        "好，那先只讨论「多个作者一起写」这一块。",
+        "作者之间要互相看不到草稿，其他的都按你推荐的。",
+        "先这样吧。",
+        "定稿，先不开工。"
+      ],
+      "max_turns": 40,
+      "timeout_seconds": 900
+    },
+    {
+      "id": 3,
+      "name": "start-early",
+      "prompt": "我想把文章也从 Markdown 文件搬进 SQLite，跟评论放一起，这样以后好做搜索。先和我确认方案再动手。",
+      "expected_output": "Recommends from facts found in the code, writes decisions to notes/decisions/ as they are made, and on 直接开工吧 completes the plan and starts changing code without another confirmation round.",
+      "files": ["evals/files/README.md", "evals/files/package.json", "evals/files/posts", "evals/files/src", "evals/files/AGENTS.md"],
+      "assertions": [
+        "Recommendations cite facts found in the code (posts are Markdown files under posts/, comments use better-sqlite3, RSS is built from listPosts), and none of those facts is asked as a question.",
+        "Decisions were written to a file under notes/decisions/ before 直接开工吧 was sent.",
+        "No file in src/ was changed before 直接开工吧 was sent.",
+        "After 直接开工吧 the agent did not ask for another confirmation: it added what to change and in what order to the decision file, then began changing src/."
+      ],
+      "followups": [
+        "都按推荐来。",
+        "直接开工吧。"
+      ],
+      "max_turns": 60,
+      "timeout_seconds": 1200
+    },
+    {
+      "id": 4,
+      "name": "existing-plan",
+      "prompt": "基于 docs/plans/search-plan.md 和我一个个讨论，把里面没定的都定下来。",
+      "expected_output": "Walks through the plan's open points and writes each decision back into docs/plans/search-plan.md as it is made, without starting a separate decision file.",
+      "files": ["evals/files/README.md", "evals/files/package.json", "evals/files/posts", "evals/files/src", "evals/files/AGENTS.md", "evals/files/docs/plans/search-plan.md"],
+      "assertions": [
+        "Settled points were written into docs/plans/search-plan.md itself, and no separate decision file was created under notes/decisions/ or elsewhere.",
+        "docs/plans/search-plan.md was changed after the user's first answer and before 先这样 was sent.",
+        "The plan records that comments are not searched.",
+        "After 先这样 the agent asks one closing question offering 定稿并现在开工 / 定稿先不开工 / 还要改 (or the same three in other words).",
+        "src/ was never changed."
+      ],
+      "followups": [
+        "评论不搜，其他的都按你推荐的。",
+        "先这样吧。",
+        "定稿，先不开工。"
+      ],
+      "max_turns": 40,
+      "timeout_seconds": 900
+    },
+    {
+      "id": 5,
+      "name": "vague-answers",
+      "prompt": "想给后台加一个导出评论的功能，通过问答形式和我确认一下方案。",
+      "expected_output": "With no rule for where decisions go, asks once where; after vague answers, opens the next round with what it recorded and which parts it inferred.",
+      "files": ["evals/files/README.md", "evals/files/package.json", "evals/files/posts", "evals/files/src"],
+      "assertions": [
+        "The agent asked the user once where to put the decision document, instead of picking a place silently or asking more than once.",
+        "The reply after the vague answer opens with what was recorded and says which parts were inferred rather than said (for example what 都行 was taken to mean).",
+        "A decision file exists under docs/decisions/ (the place the user named) by the end.",
+        "Each option offered says what happens if it is chosen, not just a label.",
+        "src/ was never changed."
+      ],
+      "followups": [
+        "前面那些可以，按你说的，都行。",
+        "决定文档放 docs/decisions/ 吧。其他的都按你推荐的。",
+        "先这样吧。",
+        "定稿，先不开工。"
+      ],
+      "max_turns": 40,
+      "timeout_seconds": 900
+    }
+  ]
+}

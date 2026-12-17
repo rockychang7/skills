@@ -1,0 +1,14 @@
+[
+  { "query": "我想给博客加一个夜间模式，你先别动手，通过问答形式和我确认方案", "should_trigger": true },
+  { "query": "基于 docs/plans/search-plan.md 和我一个个讨论吧，把还没定的都定下来", "should_trigger": true },
+  { "query": "开始第 3 阶段，先和我确认方案；名字、要做什么、技术栈都要重新确认清楚再开始", "should_trigger": true },
+  { "query": "这个搜索方案我还有几个点拿不准，用拷问计划过一遍", "should_trigger": true },
+  { "query": "Before we build the paid membership, grill me on the plan until we agree on every point.", "should_trigger": true },
+  { "query": "我有个模糊的想法：给博客做个会员体系，你问我问题，一个个把细节定下来", "should_trigger": true },
+  { "query": "直接把搜索功能做完，中途别问我，拿不准的你按最合理的定", "should_trigger": false },
+  { "query": "和我讨论下这个 bug 的原因：发评论以后偶尔会返回 500", "should_trigger": false },
+  { "query": "评论表里的时间字段叫 createdAt 还是 created_at 好？", "should_trigger": false },
+  { "query": "分析一下 docs/prd-export.md 这份需求文档，对照代码看看要改哪些", "should_trigger": false },
+  { "query": "把我每次评审代码都要重复说的那几条存成技能", "should_trigger": false },
+  { "query": "帮我看看 docs/plans/search-plan.md 这份方案有没有问题，列出风险就行", "should_trigger": false }
+]
