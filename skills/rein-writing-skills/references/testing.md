@@ -1,14 +1,15 @@
 # Testing a skill
 
 How to show that a skill makes the agent do better, and that a change did not make it worse. Every test that runs
-an agent costs money: say what you will run and roughly what it costs, and run it after a yes.
+an agent costs money: say what you will run and roughly what it costs, and run it after a yes. The files follow
+agentskills.io (`evals/evals.json`, `grading.json`, `timing.json`, `benchmark.json`), so any tool can read them.
 
 ## Contents
 
 - Three layers
-- Baseline first
+- Baseline
 - Test cases
-- Graders
+- Assertions
 - Running cases
 - Trigger tests
 - Recording results
@@ -19,69 +20,46 @@ an agent costs money: say what you will run and roughly what it costs, and run i
 | --- | --- | --- | --- |
 | Structure | Does it parse; do its paths exist; does it say when to use it and what it is not for? | `skill.mjs check` | Every change; free |
 | Triggers | Do the right requests load it, and do look-alikes leave it alone? | `skill.mjs triggers` | The description changed |
-| Behaviour | Once loaded, does the agent do what the skill says, better than without it or than the old version? | `skill.mjs run` | The body changed; a new model |
+| Behaviour | Once loaded, does the agent do what the skill says, better than without it or than the old version? | `skill.mjs run`, then `benchmark` | The body changed; a new model |
 
-Rough costs: a read-only trigger session, cents; a case where the agent writes files, about a dollar a run.
+Rough costs: a read-only trigger session, cents; a case where the agent writes files, from a few cents to about a
+dollar a run.
 
-## Baseline first
+## Baseline
 
-- **A new skill**: run the cases with `--without` before writing it. What the agent gets wrong there is what the
-  skill has to fix; if it gets nothing wrong, there is nothing to write.
-- **A change**: copy the skill folder before editing, and run the copy as the other side.
+- **A new skill**: run the cases with `--skill <folder>` and with `--without`. What the agent gets wrong without it
+  is what the skill is for; if both sides do as well, the skill adds nothing.
+- **A change**: run with the new version, and with the copy made before editing as `--skill <copy> --side old_skill`.
 
 ## Test cases
 
-The folder layout `claude plugin eval` reads, one folder per case, named for what it tests:
+`evals/evals.json` in the skill folder, unless the repository keeps tests somewhere else; then there.
 
-```text
-<case-name>/
-├─ prompt.md      a settings block, then what the user says
-├─ case.yaml      the name, and what a good result looks like
-├─ graders/       one statement per file: 01-few-words.md, 02-...
-├─ files/         optional: copied into the project before the run
-└─ followups.md   optional, read only by skill.mjs: what the user answers next
+```json
+{
+  "skill_name": "my-skill",
+  "evals": [
+    {
+      "id": 1,
+      "name": "rules-listed",
+      "prompt": "What the user says, the way they would say it.",
+      "expected_output": "What a good result looks like, in a sentence or two.",
+      "files": ["evals/files/rules-listed"],
+      "assertions": ["One checkable statement about the result"],
+      "followups": ["What the user answers when the agent stops to ask"],
+      "max_turns": 30,
+      "timeout_seconds": 900
+    }
+  ]
+}
 ```
 
-`prompt.md`:
-
-```markdown
----
-tags: [my-skill]
-max_turns: 30
-timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill, Write, Edit, Bash]
----
-
-What the user says, the way they would say it.
-```
-
-`case.yaml` (keep the version quoted):
-
-```yaml
-schema_version: "1.1"
-name: <case-name>
-expected_outcome: |
-  What a good result looks like, in a sentence or two.
-```
-
-`graders/01-few-words.md`:
-
-```markdown
----
-type: llm
-focus: trace
-weight: 1
----
-
-One statement that is true of a good run.
-```
-
-`followups.md`: when the skill stops to ask (shows a design, waits for a yes), write what the user answers. Replies
-are separated by a line with only `---`; each is sent when the previous turn ends, whatever the agent said.
-`claude plugin eval` ignores the file and runs only the first turn.
-
-Where cases live: `evals/` inside the skill folder, where `claude plugin eval` looks, unless the repository keeps
-tests somewhere else; then there.
+- `id`, `prompt`, `expected_output`, `files` and `assertions` are the specification's. `name` (the results folder,
+  `eval-<name>`), `followups`, `max_turns` and `timeout_seconds` are this script's; other tools ignore them.
+- `files` start from the folder holding `evals/` and land in the project at their path below `evals/files/`:
+  `evals/files/rules-listed/notes.md` becomes `rules-listed/notes.md`; `evals/files` alone copies the whole folder.
+- `followups`: when the skill stops to ask (shows a design, waits for a yes), what the user answers, one per turn.
+  Each is sent when the previous turn ends, whatever the agent said.
 
 Three to five cases to start:
 
@@ -90,66 +68,74 @@ Three to five cases to start:
 - for a rule agents drop under pressure, a prompt with the pressure in it ("no time, just ship it");
 - for a change, the failure the user described.
 
-## Graders
+## Assertions
 
 - One checkable statement about what was done or produced: "the description names a task the skill is not for".
   Never "the output is good".
 - Not so literal that a right answer in other words fails.
 - Pair every "did not do X" with a "did Y": a run that did nothing passes every "did not".
-- Grade from the tool calls in the trace and from the files, never from what the reply says was done.
-- A grader both sides pass shows nothing; drop it. One both sides fail: the grader or the task is wrong.
+- Grade from the tool calls in `trace.jsonl` and the files in `outputs/`, never from what the reply says was done.
+- An assertion both sides pass shows nothing; drop it. One both sides fail: the assertion or the task is wrong.
 
 ## Running cases
 
 ```text
-skill.mjs run <case folder>... --skill <skill folder> --out <runs folder>
-skill.mjs run <case folder>... --without --out <runs folder>
-skill.mjs run <case folder>... --skill <copy of the old version> --label old --out <runs folder>
+skill.mjs run --skill <skill folder>
+skill.mjs run <evals.json> --without
+skill.mjs run <evals.json> --skill <copy of the old version> --side old_skill
+skill.mjs benchmark <workspace>/iteration-<n>
 ```
 
-- Each run gets a new throwaway project with the case's files, and a fresh session that sees none of the user's own
-  skills, plugins, settings or MCP servers; their `CLAUDE.md` is still read. It has full permissions inside the run
-  folder. A hook blocks writing outside it, shell commands naming the home folder or other paths outside it, and
-  starting more sessions.
-- Give every side the same `--model`. `--jobs` runs cases at once.
-- Then fill in each run's `grade.md`: PASS or FAIL per grader, with one line of evidence from `trace.jsonl` or
-  `project/`. Compare the sides grader by grader, and cost and time from `run.json`.
-- One run per side shows what can happen, not how often. Say so; use three or more runs for a claim about rates.
+- Each run gets a new throwaway git project with the eval's files, in
+  `<workspace>/iteration-<n>/eval-<name>/<side>/outputs/`. The workspace defaults to the system temp folder, so a
+  repository of skills gets no run folders. A side goes into the latest iteration unless it is already there; then a
+  new one starts.
+- `--agent claude` (default) or `--agent codex`. Give every side the same agent and `--model`.
 
-`claude plugin eval <skill folder> --no-publish` (Claude Code 2.1.269 or later) runs the same case folders with and
-without the skill and grades with a model. On Windows it refuses any case that allows a shell, and its sessions
-cannot write into `.claude/`; use `skill.mjs run` there, and for skills that write skills or settings. Without
-`--no-publish` it publishes its report to claude.ai.
+  | | Claude Code | Codex |
+  | --- | --- | --- |
+  | Leaves out | the user's skills, plugins, settings, MCP servers (their `CLAUDE.md` is still read) | the user's skills, `AGENTS.md`, MCP servers, plugins, memories; a throwaway `CODEX_HOME` keeps only the model, provider and Windows sandbox settings |
+  | The skill | added with `--add-dir` | installed in that `CODEX_HOME`'s `skills/`, as a user-level skill |
+  | Still there | Claude Code's own skills | Codex's system skills (skill-creator among them) |
+  | Writes outside | blocked by a hook, as are shell commands naming the home folder and new agent sessions | blocked by the workspace-write sandbox |
+  | Records | cost in dollars and tokens | tokens only |
+
+- Each run folder also gets `trace.jsonl` (every step), `transcript.md` (the conversation), `run.json` (model,
+  version, skills loaded, files changed), `timing.json` and `grading.json`.
+- Grade every run: in `grading.json`, set `passed` to true or false and give one line of `evidence` for each
+  assertion. Then `benchmark` fills in each summary and writes `benchmark.json`: pass rate, time and tokens per side,
+  and the delta against `without_skill` (or `old_skill`). It lists runs not yet graded and leaves them out.
+- One run per side shows what can happen, not how often. Say so; use `--runs 3` or more for a claim about rates.
 
 ## Trigger tests
 
-`prompts.json`:
+`train_queries.json` and `validation_queries.json`, each a list:
 
 ```json
-{
-  "fixture": "optional folder copied as the project",
-  "prompts": [
-    { "prompt": "what a user would type", "trigger": true, "group": "tune" },
-    { "prompt": "a look-alike that needs something else", "trigger": false, "group": "held" }
-  ]
-}
+[
+  { "query": "what a user would type", "should_trigger": true },
+  { "query": "a look-alike that needs something else", "should_trigger": false }
+]
 ```
 
-- About 16 to 20 prompts, half that should load the skill and half that should not. Should-load: varied wording,
-  casual and formal, some that never name the task, the "even when" cases. Should-not: look-alikes that share words
-  with the skill but need something else; never obviously unrelated ones.
-- Put about 60% in `tune` and 40% in `held`. Change the description looking only at `tune` failures; check on `held`
-  that the change works for wording it never saw.
-- `skill.mjs triggers prompts.json --skill <folder>` runs each prompt three times; `--description "..."` tries a new
-  description without editing the skill.
-- A should-load prompt fails: the description is too narrow; add the situation, not the failing words. A should-not
-  prompt fires: too broad; add a "Not for".
-- Agents often load no skill for a request one step can answer, however good the description is. Keep prompts as
+- About 16 to 20 queries in all, half that should load the skill and half that should not. Should-load: varied
+  wording, casual and formal, some that never name the task, the "even when" cases, and the users' own language.
+  Should-not: look-alikes that share words with the skill but need something else; never obviously unrelated ones.
+- About 60% in train, 40% in validation. Change the description looking only at train failures; check on
+  validation that the change works for wording it never saw.
+- `skill.mjs triggers <queries.json> --skill <folder>` runs each query three times; `--description "..."` tries a
+  new description without editing the skill; `--agent codex` tries it in Codex.
+- A should-load query fails: the description is too narrow; add the situation, not the failing words. A should-not
+  query fires: too broad; add a "Not for".
+- Agents often load no skill for a request one step can answer, however good the description is. Keep queries as
   substantial as real ones.
-- Take a new description when it passes more prompts, fires on no new should-not prompt, and costs about the same.
+- A should-not query fires in Codex: run the same query with an unrelated skill first. Codex may load whatever skill
+  is there for some tasks (writing a document, for one); then the description is not the cause.
+- Take a new description when it passes more validation queries, fires on no new should-not query, and costs about
+  the same.
 
 ## Recording results
 
-For each set of runs, write down: the date, the model, the Claude Code version, the skill's version or commit, the
-result per case or prompt, and the cost. Keep changes that were tried and rejected with their numbers, so nobody
-tries them again blind.
+For each set of runs, write down: the date, the agent and its version, the model, the skill's version or commit,
+the result per case or query, and the cost or tokens. Keep changes that were tried and rejected with their numbers,
+so nobody tries them again blind.

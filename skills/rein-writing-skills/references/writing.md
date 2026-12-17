@@ -37,8 +37,9 @@ ever read.
 4. `Not for`: the nearest tasks or skills that should take a look-alike request.
 5. No summary of the steps or the rules: an agent may act on the summary and never read the body.
 6. Key use first, and short: well under the 1024-character limit. Every description is read in every session.
-7. English descriptions are found by requests in other languages too; a word in the users' own language is worth
-   adding only for a term they always use.
+7. Put in a few phrases users really say, in their language and in quotes: one or two per kind of request, not a
+   list. Take them from the user's material; do not make them up. An English description can carry them: `saved as a
+   skill ("做成技能")`.
 
 | Description | Problem |
 | --- | --- |
@@ -59,8 +60,9 @@ In this order (the template has it):
    is compacted, the top of a skill is what remains.
 3. **Running the script**, when there is one: the full command once, what it prints, exit codes that matter.
 4. **Which situation**, when there are several paths: a table from situation to section.
-5. **Steps**, numbered. Where a step's end is not obvious, say when it is done. Give the exact command where a mistake
-   is costly, and the goal where any way works.
+5. **Steps or rules**: numbered steps when the order matters, a list of rules when it does not. Where a step's end is
+   not obvious, say when it is done. Give the exact command where a mistake is costly, and the goal where any way
+   works.
 6. **When to stop and ask**: only the decisions the agent cannot make, or gets badly wrong.
 7. **Pitfalls**: a table from situation to what to do, each row from a real correction or failure.
 8. **Output**: what the reply or the files look like; a template file in `assets/` for anything long.
@@ -75,6 +77,7 @@ Leave out:
 - What the environment already says: command help, configuration files, folder listings. A copy goes stale.
 - Workarounds for one model; they make other models worse.
 - Anything with a date that will go stale, unless it sits in a section named for old behaviour.
+- What comes next ("when done, call skill X"): the agent picks the next skill itself.
 
 ## Wording
 

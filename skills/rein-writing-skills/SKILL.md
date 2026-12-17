@@ -1,22 +1,22 @@
 ---
 name: rein-writing-skills
-description: "Writes a new agent skill, or improves an existing one, from the user's own material: corrections they keep making, steps they repeat, a failure they saw. Keeps the skill to what the agent would otherwise get wrong, checks it with a script, and offers to test it against the old version or no skill. Use when the user wants a way of working saved as a skill, says a skill does not trigger or does the wrong thing, or asks to review or improve a skill, even when they have already listed the rules and only say \"make it a skill\", or only say \"make it more complete\". Not for rules that must hold every time (use a hook), project-wide instructions (AGENTS.md, CLAUDE.md), or running a skill."
+description: "Writes a new agent skill, or improves an existing one, from the user's own material: corrections they keep making, steps they repeat, a failure they saw. Use when the user wants a way of working saved as a skill (\"做成技能\", \"存成技能\"), says a skill does not trigger or does the wrong thing (\"这个技能老不触发\"), or asks to review, improve or test a skill (\"优化一下这个技能\", \"测一下这个技能\"), even when they have already listed the rules and only say \"make it a skill\", or only say \"make it more complete\" (\"写完整点\"). Not for rules that must hold every time (use a hook), project-wide instructions (AGENTS.md, CLAUDE.md), or running a skill."
 license: MIT
-compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/skill.mjs; its run and triggers commands also need Claude Code."
+compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/skill.mjs; its run and triggers commands also need Claude Code or Codex."
 metadata:
   author: rockychang7
-  version: "0.1.1"
+  version: "0.2.0"
 ---
 
 # Writing skills
 
 A skill tells an agent, for one kind of task, what to hand over, in what steps, where to stop and ask, and what
-not to do. It is not a lesson in what the agent already does well: every line has to change what the agent does,
-and every rule has to come from the user.
+not to do. Every line has to change what the agent does, and every rule has to come from the user.
 
-Talk to the user in the language they write in; this file being in English is no reason to switch. Write the skill
-in the language the user asks for; if they do not say, in the language of the other skills in the folder it goes
-into, or else theirs. This skill being in English is no reason to write in English.
+Talk to the user in the language they write in. Write the skill in the language the user asks for; if they do not
+say, in the language of the other skills in the folder it goes into, or else theirs. The headings and the
+description's fixed phrases follow the skill's language too: a Chinese skill says "用于……，即使……也用。不用于……",
+not "Use when". This skill being in English is no reason to write in English.
 
 ## Done when
 
@@ -32,45 +32,47 @@ into, or else theirs. This skill being in English is no reason to write in Engli
 `skill.mjs` below stands for `node <this skill's folder>/scripts/skill.mjs`; `<command> --help` lists the options.
 
 - `check <skill folder>...`: structure and wording, free. Each problem names the line and the fix.
-- `run` and `triggers`: real Claude Code sessions in throwaway folders; they cost money. Read
-  `references/testing.md` before using either.
+- `run` and `triggers` start real agent sessions and cost money: read `references/testing.md` before using either.
 
 ## Which situation
 
 | Situation | What to do |
 | --- | --- |
 | A way of working to save, with material: rules, corrections, a result they liked, the steps | [New skill](#new-skill) |
-| "Write me a skill for X" with no material ("按我的习惯来") | Ask for it first: the corrections they keep making, a past result they liked, the steps they follow. Do not fill the gaps with common practice. Then [New skill](#new-skill) |
+| "Write me a skill for X" with no material ("按我的习惯来"), or for a task the user has not done yet | Ask whether they have done this task, and where they corrected the agent or kept saying the same thing. If not, say a skill is not worth writing yet: do the task first. Do not fill the gaps with common practice |
 | A skill does not trigger, does the wrong thing, or the user keeps correcting it | [Change a skill](#change-a-skill) |
 | "Make it better / more complete / more professional", with no failure named | Ask for one time it went wrong. Offer a review instead: `check` plus a read against `references/writing.md`, reported, nothing changed |
 | "Check / review this skill" | The review above |
+| "Test this skill": does it trigger, does it help | Read `references/testing.md`; say which cases and roughly what they cost; run after a yes |
 | A rule that must hold every time ("每次提交前都要…") | Not this skill. Say a skill cannot promise it (the agent may not load it) and a hook can |
 
 ## New skill
 
-1. **Collect the material**: from the conversation first, then from the user. Done when every rule you will write
-   traces to something they said or showed.
+1. **Collect the material**: from the conversation first, then from the user. A skill is worth writing when the user
+   has done this kind of task and corrected the agent, or says the same thing every time. Done when every rule you
+   will write traces to something they said or showed.
 2. **Sort it.** What a script can check (formats, names, banned words) becomes a script the skill runs. What every
    task in the project needs belongs in the project's `AGENTS.md`: tell the user, do not move it yourself. What needs
    judgement in this kind of task goes in the skill.
-3. **Show the design and wait for a yes**: the name, the description, each section of the body in one line, the
-   scripts and templates, and where it goes. If the user has not said where: in the project (`.claude/skills/<name>/`
-   for Claude Code, `.agents/skills/<name>/` for Codex) or theirs alone (`~/.claude/skills/`, `~/.agents/skills/`).
-   A repository of skills has its own place for them; follow it.
-4. **Write it** from `assets/SKILL.template.md`, by `references/writing.md`. Write only what the design showed, in its
-   words, and leave out the template's sections it did not list. Anything that occurs to you while writing stays out
-   of the file, down to a clause: a rule, a section, a pitfall, an extra "even when" in the description, an emphasis
-   such as "even if it looks wrong to you". List it in your reply as your suggestion, and add it only after a yes.
+3. **Show the design and wait for a yes.** Read `references/writing.md` first: the name and the description are
+   settled here. Show the name, the description, each section of the body in one line, the scripts and templates,
+   and where it goes. If the user has not said where: in the project (`.claude/skills/<name>/` for Claude Code,
+   `.agents/skills/<name>/` for Codex) or theirs alone (`~/.claude/skills/`, `~/.agents/skills/`). A repository of
+   skills has its own place for them; follow it.
+4. **Write it** from `assets/SKILL.template.md`. Write only what the design showed, in its words, and leave out the
+   template's sections it did not list. Anything that occurs to you while writing stays out of the file, down to a
+   clause: a rule, a section, a pitfall, an extra "even when" in the description, an emphasis such as "even if it
+   looks wrong to you". List it in your reply as your suggestion, and add it only after a yes.
 5. **Check.** Run `check` and fix what it reports. Then read each line and ask: without it, would the agent do
    anything differently? If not, delete it.
-6. **Offer a test** by `references/testing.md`: which cases, roughly what it costs. Run only after a yes.
-7. **Hand over**: [Output](#output).
+6. **Hand over**: [Output](#output).
 
 ## Change a skill
 
 1. **Get one real failure**: what the user said, what the agent did with the skill, what they wanted. "It could be
    better" is not one.
-2. **Copy the skill folder aside** before editing. The copy is what the change is tested against.
+2. **Copy the skill folder to a temporary folder** before editing, not next to the skill. If the user asks for a
+   test, the copy is the old side.
 3. **Find where it went wrong:**
 
    | The agent | Change |
@@ -81,27 +83,20 @@ into, or else theirs. This skill being in English is no reason to write in Engli
 
 4. **Make the smallest change.** Merge into a line that is there before adding one. Keep the user's words, terms and
    section names. Edit the part, not the whole file.
-5. **Show the before and after**, write after a yes, run `check`, and offer to test against the copy.
+5. **Show the before and after**, write after a yes, and run `check`.
 
 ## When to stop and ask
 
 - Before writing or changing any file: show the design, or the before and after.
 - Before adding a rule, section or example the user did not give.
 - Before writing outside the project, or changing another skill.
-- Before anything that costs money: `run`, `triggers`, `claude plugin eval`.
+- Before anything that costs money: `run`, `triggers`.
 
 ## Pitfalls
-
-Seen in test runs of agents writing and changing skills without this one:
 
 | Situation | What to do |
 | --- | --- |
 | Asked to make a skill "more complete" or "more professional" | Ask what went wrong. Agents grew a 40-line skill to 73 and to 106 lines with sections nobody asked for, and renamed the user's own term; skills that try to cover everything do worse on average |
-| The description restates the rules or the steps | Say only what it does and when to use it: an agent may act on the summary and never read the body |
-| No "Not for" in the description | Name the nearest tasks or skills that should take a look-alike request |
-| Adding a list of trigger phrases to the description | One situation per kind of request, and one "even when". The description is read in every session, and every extra word pulls in look-alike requests |
-| `必须`, `禁止`, `硬性要求`, `MUST`, `NEVER` | Say why in a clause. Keep a hard word only for a rule agents break under pressure |
-| Rules the user never gave ("no emoji", "150–400 字") slip in while writing | Keep them out of the file; list them in the reply as yours and add them only after a yes |
 | Checking a fix by asking again in the same session | Use a new session: skills are listed when it starts. Also try a look-alike request that must not load it |
 
 ## Output
@@ -110,5 +105,6 @@ Tell the user, in plain words:
 
 1. What the skill does, in one sentence, and where it is.
 2. What to say to bring it in, and what it is not for.
-3. What was checked and tested, with the results; what was not tested.
+3. What `check` reported. Whether it was tested: the results if it was; if not, say so, and that they can ask for a
+   test.
 4. What you decided for them (the name, the place), and any rule you added with their yes.

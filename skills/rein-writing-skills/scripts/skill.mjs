@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// skill.mjs: check, run and trigger-test agent skills (folders with a SKILL.md).
+// skill.mjs: check, run, benchmark and trigger-test agent skills (folders with a SKILL.md).
 // Node.js 18+, standard library only. Run `node skill.mjs --help`.
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
-  appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync,
+  appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,68 +18,87 @@ const HELP = {
   main: `Usage: node skill.mjs <command> [options]
 
 Commands:
-  check <skill folder>...    Check structure and wording. Free; changes nothing.
-  run <case folder>...       Run test cases in throwaway folders with Claude Code. Costs money.
-  triggers <prompts.json>    Say each prompt in fresh sessions and report whether the skill loaded. Costs money.
+  check <skill folder>...      Check structure and wording. Free; changes nothing.
+  run [evals.json]             Run test cases in throwaway projects with Claude Code or Codex. Costs money.
+  benchmark <iteration folder> Sum up the graded runs of one iteration into benchmark.json. Free.
+  triggers <queries.json>      Say each query in fresh sessions and report whether the skill loaded. Costs money.
 
+Test files follow agentskills.io: evals/evals.json, grading.json, timing.json, benchmark.json.
 Run \`node skill.mjs <command> --help\` for the options of one command.
 Exit codes: 0 done (check: no errors), 1 problems found or a run failed, 2 wrong usage.`,
 
   check: `Usage: node skill.mjs check <skill folder>... [--json] [--strict]
 
-Checks each folder's SKILL.md and the files it points to. Every problem names the file, the line and what to do.
+Checks each folder's SKILL.md, the files it points to, and evals/evals.json if there is one. Every problem
+names the file, the line and what to do.
   errors    the --- block does not parse; name missing, malformed, over 64 characters or not the folder's
             name; description missing or over 1024 characters; compatibility over 500 characters; a path
-            in SKILL.md that does not exist.
+            in SKILL.md that does not exist; evals.json that does not parse, an eval with no id, prompt or
+            expected_output, or a file it lists that does not exist.
   warnings  the description never says when to use the skill or what it is not for; no section for
-            done-when, stop-and-ask or output; shouted words (MUST, NEVER, 务必...); fields only Claude
-            Code reads; references that SKILL.md never points to, that point to other references, or that
-            are long with no contents list; a body over 300 lines (over 500 is past the specification).
+            done-when, stop-and-ask or output (40 body lines and up); shouted words (MUST, NEVER, 务必,
+            必须, 禁止...); fields only Claude Code reads; references that SKILL.md never points to, that
+            point to other references, or that are long with no contents list; a body over 150 lines
+            (over 500 is past the specification); an eval with no assertions yet.
   --json    print one JSON object instead of lines
   --strict  exit 1 on warnings too
 Example: node skill.mjs check skills/writing-release-notes`,
 
-  run: `Usage: node skill.mjs run <case folder>... (--skill <skill folder> | --without) [options]
+  run: `Usage: node skill.mjs run [evals.json] (--skill <skill folder> | --without) [options]
 
-Runs each test case in a new Claude Code session, in a throwaway project under --out. A case folder holds
-prompt.md (settings block, then what the user says), case.yaml (name, expected_outcome), graders/*.md (one
-statement each), and optionally files/ (copied into the project) and followups.md (what the user says next,
-one reply per turn, replies separated by a line with only ---). Each run costs money.
+Runs each eval in a new session, in a throwaway git project. evals.json (default: <skill>/evals/evals.json):
+  {"skill_name": "my-skill", "evals": [{"id": 1, "name": "short-slug", "prompt": "what the user says",
+    "expected_output": "what a good result looks like", "files": ["evals/files/..."],
+    "assertions": ["one checkable statement"], "followups": ["what the user says next"],
+    "max_turns": 30, "timeout_seconds": 900}]}
+name, followups, max_turns and timeout_seconds are this script's additions. files start from the folder
+holding evals/ and land in the project at their path below evals/files/. Each run costs money.
 
-  --skill <folder>       the skill to test; it is copied beside the project and added with --add-dir
-  --without              run with no skill: the baseline
-  --label <text>         the run folder is <out>/<case>-<label> (default: the skill's name, or "none")
-  --out <folder>         where run folders go (default: <system temp>/skill-runs)
-  --model <model>        passed to claude
-  --effort <level>       passed to claude
-  --max-budget-usd <n>   passed to claude, per turn
-  --jobs <n>             cases run at once (default 1)
-  --scaffold             run case.yaml's context.scaffold_script with bash instead of copying files/
+  --skill <folder>       the skill to test                       side: with_skill
+  --without              no skill: the baseline                  side: without_skill
+  --side <name>          another side, e.g. old_skill with --skill <copy of the old version>
+  --agent claude|codex   default claude
+  --workspace <folder>   default: <system temp>/skill-runs/<skill name>-workspace
+  --iteration <n>        default: the latest, or a new one when this side is already in it
+  --runs <n>             runs per eval (default 1); more than 1 goes into run-1/, run-2/, ...
+  --only <ids or names>  comma-separated
+  --model, --effort      passed to the agent; --max-budget-usd (per turn) only to Claude Code
+  --jobs <n>             runs at once (default 1)
 
-The session sees none of your own skills, plugins, settings or MCP servers; your CLAUDE.md is still read.
-It runs with full permissions inside the throwaway project. A hook blocks writing files outside the run
-folder, shell commands that name your home folder or a path outside the run folder, and starting more
-sessions. Tools that reach outside (notifications, schedules, remote triggers) are turned off.
-Each run folder gets project/, trace.jsonl (every step), run.json (summary), reply.md (the conversation)
-and grade.md (the graders, to mark PASS or FAIL with evidence).
-Example: node skill.mjs run tests/evals/new-skill --skill skills/my-skill --out runs`,
+Writes <workspace>/iteration-<n>/eval-<name or id>/<side>/: outputs/ (the project), timing.json,
+grading.json (the assertions, to mark passed true or false with evidence), trace.jsonl, transcript.md,
+run.json. Then grade, and run benchmark on the iteration folder.
+Claude Code: sees none of your skills, plugins, settings or MCP servers; your CLAUDE.md is still read. A hook
+blocks writing outside the run folder, shell commands naming your home folder or a path outside it, and
+starting more sessions. Codex: a throwaway CODEX_HOME holding only your model and provider settings, and a
+throwaway HOME, so none of your skills, AGENTS.md, MCP servers or memories; the workspace-write sandbox keeps
+writes inside the project. The skill is installed in that CODEX_HOME's skills/, as a user-level skill.
+Example: node skill.mjs run --skill skills/my-skill && node skill.mjs run skills/my-skill/evals/evals.json --without`,
 
-  triggers: `Usage: node skill.mjs triggers <prompts.json> --skill <skill folder> [options]
+  benchmark: `Usage: node skill.mjs benchmark <iteration folder>
 
-Says each prompt in fresh, read-only Claude Code sessions (6 turns at most) and records whether the skill
-was loaded. A prompt triggers when more than half of its runs loaded the skill, and passes when that
-matches its "trigger". Costs money: one session per prompt and run.
+Reads every grading.json and timing.json under the folder, fills in each grading.json's summary, and writes
+benchmark.json: per side the pass rate, time and tokens (mean and stddev), and the delta of with_skill against
+without_skill (or old_skill). Runs with an assertion not yet marked true or false are listed and left out;
+then it exits 1.
+Example: node skill.mjs benchmark %TEMP%/skill-runs/my-skill-workspace/iteration-1`,
 
-prompts.json: {"fixture": "<folder copied as the project; optional; relative to this file>",
-               "prompts": [{"prompt": "...", "trigger": true, "group": "tune"}, ...]}
-  --runs <n>             sessions per prompt (default 3)
-  --group <name>         only the prompts of this group
+  triggers: `Usage: node skill.mjs triggers <queries.json> --skill <skill folder> [options]
+
+Says each query in fresh, read-only sessions and records whether the skill was loaded. A query's trigger rate
+is the share of its runs that loaded the skill; a should-trigger query passes above 0.5, a should-not one
+below. Costs money: one session per query and run.
+
+queries.json: [{"query": "what a user would type", "should_trigger": true}, ...]
+Keep train_queries.json and validation_queries.json apart: change the description on train failures only.
+  --agent claude|codex   default claude
+  --runs <n>             sessions per query (default 3)
   --description <text>   try another description; the skill folder is not changed
-  --label <text>         the results folder is <out>/triggers-<label> (default: the skill's name)
-  --out <folder>         default: <system temp>/skill-runs
-  --model, --effort, --max-budget-usd    passed to claude
+  --fixture <folder>     copied in as the project
+  --out <folder>         default: <system temp>/skill-runs; results go in triggers-<skill>-<file>-<agent>-<n>/
+  --model, --effort      passed to the agent; --max-budget-usd only to Claude Code
   --jobs <n>             sessions at once (default 4)
-Writes results.json there and prints one line per prompt.`,
+Writes results.json there and prints one line per query.`,
 };
 
 class UsageError extends Error {}
@@ -223,10 +242,6 @@ function readYaml(lines, firstLine = 1) {
   return { fields, problems };
 }
 
-function plainFields(fields) {
-  return Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f.value]));
-}
-
 // ---------------------------------------------------------------- check
 
 const SPEC_KEYS = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools"]);
@@ -245,7 +260,7 @@ const HEADINGS = [
     "no section says what the agent hands over. Add an 'Output' section: what the reply or the files look like."],
 ];
 const SMALL_BODY = 40; // body lines below which the done / stop / output section warnings stay quiet
-const SHOUT = /\b(?:MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|REQUIRED)\b|务必|硬性要求|绝对不|一定要|严禁/g;
+const SHOUT = /\b(?:MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|REQUIRED)\b|务必|硬性要求|绝对不|一定要|严禁|必须|禁止/g;
 const PATH_REF = /(?<![\w./\\-])((?:references|scripts|assets|agents)\/[^\s`'"()<>[\]{},;:*|]+)/g;
 const MD_LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
@@ -332,7 +347,7 @@ function checkSkill(target) {
   while (last > 0 && !body[last - 1].trim()) last--;
   const bodyLines = last;
   if (bodyLines > 500) add("warning", "SKILL.md", fm.bodyStart, "body.long", `the body has ${bodyLines} lines, over the 500 the specification recommends. Move what only some runs need into references/ and say when to read each file.`);
-  else if (bodyLines > 300) add("warning", "SKILL.md", fm.bodyStart, "body.long", `the body has ${bodyLines} lines. Every line is read each time the skill loads; move what only some runs need into references/.`);
+  else if (bodyLines > 150) add("warning", "SKILL.md", fm.bodyStart, "body.long", `the body has ${bodyLines} lines, over 150. Every line is read each time the skill loads; move what only some runs need into references/.`);
 
   const headings = [];
   const shouts = [];
@@ -389,6 +404,11 @@ function checkSkill(target) {
     }
   }
 
+  const evalsFile = join(dir, "evals", "evals.json");
+  if (existsSync(evalsFile)) {
+    for (const p of evalProblems(evalsFile)) add(p.level, "evals/evals.json", 0, p.code, p.message);
+  }
+
   report.stats = { descChars: desc.length, bodyLines, tokens: tokens(body.slice(0, last).join("\n")) };
   return report;
 }
@@ -417,6 +437,7 @@ function cmdCheck(argv) {
 
 // ---------------------------------------------------------------- sessions
 
+const AGENTS = ["claude", "codex"];
 const OUTWARD = [
   "Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete", "DesignSync", "EnterWorktree",
   "ExitWorktree", "PushNotification", "RemoteTrigger", "ScheduleWakeup", "SendMessage",
@@ -424,12 +445,20 @@ const OUTWARD = [
 const KEEP_ENV = new Set(["CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CONFIG_DIR"]);
 const BLOCKED = "Blocked by the test run";
 
+function onPath(names) {
+  for (const d of (process.env.PATH || "").split(WIN ? ";" : ":")) {
+    if (!d) continue;
+    for (const n of names) if (existsSync(join(d, n))) return { dir: d, name: n };
+  }
+  return null;
+}
+
 function findClaude() {
   const bin = process.env.CLAUDE_BIN;
   if (bin) return /\.(m?js|cjs)$/i.test(bin) ? [process.execPath, bin] : [bin];
-  const names = WIN ? ["claude.exe", "claude.cmd"] : ["claude"];
   for (const d of (process.env.PATH || "").split(WIN ? ";" : ":")) {
-    for (const n of names) {
+    if (!d) continue;
+    for (const n of WIN ? ["claude.exe", "claude.cmd"] : ["claude"]) {
       const p = join(d, n);
       if (!existsSync(p)) continue;
       if (n === "claude.cmd") {
@@ -443,14 +472,96 @@ function findClaude() {
   throw new Error("Claude Code not found. Put claude on PATH, or set CLAUDE_BIN to its path.");
 }
 
+function findCodex() {
+  const bin = process.env.CODEX_BIN;
+  if (bin) return /\.(m?js|cjs)$/i.test(bin) ? [process.execPath, bin] : [bin];
+  if (WIN) {
+    const shim = onPath(["codex.cmd"]);
+    const js = shim && join(shim.dir, "node_modules", "@openai", "codex", "bin", "codex.js");
+    if (js && existsSync(js)) return [process.execPath, js];
+    const exe = onPath(["codex.exe"]);
+    if (exe) return [join(exe.dir, exe.name)];
+  } else {
+    const p = onPath(["codex"]);
+    if (p) return [join(p.dir, p.name)];
+  }
+  throw new Error("Codex not found. Put codex on PATH, or set CODEX_BIN to its path.");
+}
+
 function sessionEnv() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
     if ((k.startsWith("CLAUDE") || k.startsWith("AI_AGENT")) && !KEEP_ENV.has(k)) continue;
+    if (k.startsWith("CODEX_")) continue;
     env[k] = v;
   }
   env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
   return env;
+}
+
+const CODEX_TOP = new Set(["model", "model_provider", "model_reasoning_effort", "service_tier", "model_catalog_json", "model_verbosity"]);
+
+// The user's model, provider and Windows sandbox settings and nothing else: no MCP servers, plugins, notify,
+// projects, memories or extra writable folders.
+function codexConfig({ sandbox, model, effort }) {
+  const real = process.env.CODEX_HOME || join(homedir(), ".codex");
+  const file = join(real, "config.toml");
+  const top = [];
+  const tables = [];
+  if (existsSync(file)) {
+    let table = "";
+    for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+      const h = line.match(/^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/);
+      if (h) table = h[1];
+      const provider = /^(?:model_providers(?:\.|$)|windows$)/.test(table);
+      if (h) { if (provider) tables.push(line); continue; }
+      if (table) { if (provider) tables.push(line); continue; }
+      const key = (line.match(/^\s*([\w-]+)\s*=/) || [])[1];
+      if (!key || !CODEX_TOP.has(key)) continue;
+      if ((key === "model" && model) || (key === "model_reasoning_effort" && effort)) continue;
+      top.push(line);
+    }
+  }
+  if (model) top.push(`model = ${JSON.stringify(model)}`);
+  if (effort) top.push(`model_reasoning_effort = ${JSON.stringify(effort)}`);
+  top.push(`sandbox_mode = ${JSON.stringify(sandbox)}`, `approval_policy = "never"`);
+  // On Windows Codex finds ~/.agents/skills whatever HOME says, so each of the user's own skills is turned off.
+  const own = join(homedir(), ".agents", "skills");
+  const off = [];
+  if (existsSync(own)) {
+    for (const n of readdirSync(own)) {
+      const file = join(own, n, "SKILL.md");
+      if (!existsSync(file)) continue;
+      for (const p of new Set([file, canonical(file)])) off.push("[[skills.config]]", `path = ${JSON.stringify(p)}`, "enabled = false", "");
+    }
+  }
+  return { text: [...top, "", ...tables, "", ...off].join("\n"), real };
+}
+
+function codexModel(a) {
+  const m = codexConfig({ sandbox: "read-only", model: a.model }).text.match(/^model\s*=\s*(.+)$/m);
+  return m ? m[1].trim().replace(/^["']|["']$/g, "") : null;
+}
+
+// A throwaway CODEX_HOME and HOME under `root`: the session sees none of the user's skills, AGENTS.md or memories.
+function codexEnv(root, opts) {
+  const home = join(root, "codex-home");
+  mkdirSync(home, { recursive: true });
+  const { text, real } = codexConfig(opts);
+  writeFileSync(join(home, "config.toml"), text, "utf8");
+  if (existsSync(join(real, "auth.json"))) cpSync(join(real, "auth.json"), join(home, "auth.json"));
+  const user = join(root, "home");
+  mkdirSync(user, { recursive: true });
+  const env = sessionEnv();
+  env.CODEX_HOME = home;
+  env.HOME = user;
+  env.USERPROFILE = user;
+  return { env, home };
+}
+
+// The copied config holds the user's provider token; it goes when the run is over.
+function dropCodexHome(home) {
+  try { rmSync(home, { recursive: true, force: true }); } catch { /* a locked file stays; it is in the run folder */ }
 }
 
 function killTree(child) {
@@ -458,20 +569,20 @@ function killTree(child) {
   else child.kill("SIGKILL");
 }
 
-// One `claude -p` turn; every event is appended to `trace`. Resolves with the exit code and the result event.
-function runClaude(cmd, args, { cwd, input, timeoutMs, trace, marker }) {
+// One turn of one agent; every event is appended to `trace`. Resolves with the exit code and the turn's events.
+function runAgent(cmd, args, { cwd, env, input, timeoutMs, trace, marker }) {
   appendFileSync(trace, JSON.stringify({ type: "runner", ...marker }) + "\n");
   return new Promise((done) => {
+    const events = [];
     let child;
     try {
-      child = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, env: sessionEnv(), windowsHide: true });
+      child = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, env, windowsHide: true });
     } catch (e) {
-      done({ exit: null, result: null, timedOut: false, stderr: String(e) });
+      done({ exit: null, events, timedOut: false, stderr: String(e) });
       return;
     }
     let buf = "";
     let err = "";
-    let result = null;
     let timedOut = false;
     let finished = false;
     const take = (line) => {
@@ -479,7 +590,7 @@ function runClaude(cmd, args, { cwd, input, timeoutMs, trace, marker }) {
       let ev;
       try { ev = JSON.parse(line); } catch { ev = { type: "runner", unparsed: line }; }
       appendFileSync(trace, JSON.stringify(ev) + "\n");
-      if (ev.type === "result") result = ev;
+      events.push(ev);
     };
     const timer = setTimeout(() => { timedOut = true; killTree(child); }, timeoutMs);
     child.stdout.setEncoding("utf8");
@@ -495,13 +606,38 @@ function runClaude(cmd, args, { cwd, input, timeoutMs, trace, marker }) {
       finished = true;
       clearTimeout(timer);
       take(buf);
-      done({ exit: code, result, timedOut, stderr: err.slice(-4000) });
+      done({ exit: code, events, timedOut, stderr: err.slice(-4000) });
     };
     child.on("error", (e) => { err += String(e); finish(null); });
     child.on("close", finish);
     child.stdin.on("error", () => {});
     child.stdin.end(input);
   });
+}
+
+// What one turn came to, the same shape for both agents. Tokens count every input token, cached or not, and output.
+function turnResult(agent, t) {
+  if (agent === "claude") {
+    const r = t.events.find((e) => e.type === "result");
+    const u = r?.usage || {};
+    return {
+      error: !r || Boolean(r.is_error) || t.timedOut, reply: r?.result || "", cost: r?.total_cost_usd || 0,
+      tokens: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0),
+      errorText: r ? (r.is_error ? r.result : "") : t.stderr,
+    };
+  }
+  const done = t.events.filter((e) => e.type === "turn.completed");
+  const failed = t.events.find((e) => e.type === "turn.failed" || e.type === "error");
+  const said = t.events.filter((e) => e.type === "item.completed" && e.item?.type === "agent_message");
+  const tokens = done.reduce((n, e) => n + (e.usage?.input_tokens || 0) + (e.usage?.output_tokens || 0), 0);
+  // A turn the provider answered with nothing still comes back "completed", with no tokens.
+  const empty = done.length > 0 && !tokens && !said.length;
+  return {
+    error: !done.length || Boolean(failed) || t.timedOut || empty, reply: said.map((e) => e.item.text || "").join("\n\n"), cost: 0,
+    tokens,
+    errorText: failed ? JSON.stringify(failed.error || failed.message || failed) : empty ? "the turn completed with no tokens and no reply" : t.stderr,
+    thread: t.events.find((e) => e.type === "thread.started")?.thread_id,
+  };
 }
 
 function readEvents(file) {
@@ -514,8 +650,15 @@ function readEvents(file) {
 function toolCalls(events) {
   const calls = [];
   for (const e of events) {
-    if (e.type !== "assistant") continue;
-    for (const b of e.message?.content || []) if (b?.type === "tool_use") calls.push({ name: String(b.name), input: b.input || {} });
+    if (e.type === "assistant") {
+      for (const b of e.message?.content || []) if (b?.type === "tool_use") calls.push({ name: String(b.name), input: b.input || {} });
+    } else if (e.type === "item.completed" && e.item) {
+      const it = e.item;
+      if (it.type === "command_execution") calls.push({ name: "shell", input: { command: String(it.command ?? "") } });
+      else if (it.type === "file_change") calls.push({ name: "file_change", input: { changes: it.changes } });
+      else if (it.type === "mcp_tool_call") calls.push({ name: `mcp:${it.server}/${it.tool}`, input: it.arguments || {} });
+      else if (it.type === "web_search") calls.push({ name: "web_search", input: { query: it.query } });
+    }
   }
   return calls;
 }
@@ -541,7 +684,7 @@ function loadedSkills(calls) {
   for (const { name, input } of calls) {
     if (name === "Skill") add(String(input.skill || input.command || "").split(":").pop());
     else if (name === "Read") for (const m of String(input.file_path || "").matchAll(SKILL_FILE)) add(m[1]);
-    else if (name === "Bash" || name === "PowerShell") for (const m of String(input.command || "").matchAll(SKILL_FILE)) add(m[1]);
+    else if (name === "Bash" || name === "PowerShell" || name === "shell") for (const m of String(input.command || "").matchAll(SKILL_FILE)) add(m[1]);
   }
   return found;
 }
@@ -556,21 +699,27 @@ function calledByName(said, known, found) {
   return out;
 }
 
+function agentVersion(cmd) {
+  const r = spawnSync(cmd[0], [...cmd.slice(1), "--version"], { encoding: "utf8", windowsHide: true, env: sessionEnv() });
+  return (r.stdout || "").trim().split("\n")[0] || null;
+}
+
 function git(cwd, ...args) {
   const r = spawnSync("git", ["-c", "user.name=skill-test", "-c", "user.email=skill-test@example.invalid", "-c", "core.autocrlf=false", ...args], { cwd, encoding: "utf8", windowsHide: true });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed in ${cwd}: ${(r.stderr || r.error || "").toString().trim()}`);
   return r.stdout;
 }
 
-function newProject(project, from) {
+// A git repository holding `copies` ([{ src, dest }]), committed, so that `git status` shows what the run changed.
+function newProject(project, copies = []) {
   mkdirSync(project, { recursive: true });
-  if (from && existsSync(from)) cpSync(from, project, { recursive: true });
+  for (const { src, dest } of copies) cpSync(src, dest, { recursive: true });
   git(project, "init", "-q");
   git(project, "add", "-A");
   git(project, "commit", "-q", "--allow-empty", "-m", "test case files");
 }
 
-const SKIP_COPY = new Set([".git", "node_modules", "__pycache__"]);
+const SKIP_COPY = new Set([".git", "node_modules", "__pycache__", "evals"]);
 
 function skillName(dir) {
   const fm = splitFrontmatter(readFileSync(join(dir, "SKILL.md"), "utf8"));
@@ -578,12 +727,13 @@ function skillName(dir) {
   return typeof n === "string" && n ? n : basename(resolve(dir));
 }
 
-// Copies the skill to <home>/.claude/skills/<name>; returns the name.
-function installSkill(dir, home, description) {
+// Copies the skill to <parent>/<name>, its tests left out; with `description`, the copy gets that description.
+function installSkill(dir, parent, description) {
   if (!existsSync(join(dir, "SKILL.md"))) throw new UsageError(`${dir} has no SKILL.md.`);
   const name = skillName(dir);
-  const dest = join(home, ".claude", "skills", name);
-  cpSync(dir, dest, { recursive: true, filter: (src) => !SKIP_COPY.has(basename(src)) });
+  const dest = join(parent, name);
+  const top = resolve(dir);
+  cpSync(dir, dest, { recursive: true, filter: (src) => !(SKIP_COPY.has(basename(src)) && (basename(src) !== "evals" || dirname(resolve(src)) === top)) });
   if (description !== undefined) {
     const file = join(dest, "SKILL.md");
     const fm = splitFrontmatter(readFileSync(file, "utf8"));
@@ -639,12 +789,19 @@ function settingsFor(root, guard) {
   return file;
 }
 
-function modelArgs(a) {
+function claudeModelArgs(a) {
   const out = [];
   if (a.model) out.push("--model", a.model);
   if (a.effort) out.push("--effort", a.effort);
   if (a["max-budget-usd"]) out.push("--max-budget-usd", a["max-budget-usd"]);
   return out;
+}
+
+function pickAgent(a) {
+  const agent = a.agent || "claude";
+  if (!AGENTS.includes(agent)) throw new UsageError(`--agent is claude or codex, not "${agent}".`);
+  if (agent === "codex" && a["max-budget-usd"]) throw new UsageError("--max-budget-usd works only with Claude Code.");
+  return agent;
 }
 
 async function pool(items, jobs, fn) {
@@ -662,218 +819,396 @@ async function pool(items, jobs, fn) {
 
 const money = (n) => "$" + (n || 0).toFixed(2);
 
-// ---------------------------------------------------------------- run
-
-function readCase(dir) {
-  const promptFile = join(dir, "prompt.md");
-  if (!existsSync(promptFile)) throw new UsageError(`${dir} has no prompt.md. A case folder holds prompt.md, case.yaml and graders/.`);
-  const raw = readFileSync(promptFile, "utf8");
-  const fm = splitFrontmatter(raw);
-  const settings = fm && !fm.unclosed ? plainFields(readYaml(fm.head).fields) : {};
-  const prompt = (fm && !fm.unclosed ? fm.body.join("\n") : raw).trim();
-  if (!prompt) throw new UsageError(`${promptFile} has no prompt after its settings block.`);
-  const yamlFile = join(dir, "case.yaml");
-  const meta = existsSync(yamlFile) ? plainFields(readYaml(readFileSync(yamlFile, "utf8").split(/\r?\n/)).fields) : {};
-  const gdir = join(dir, "graders");
-  const graders = existsSync(gdir)
-    ? readdirSync(gdir).filter((f) => f.endsWith(".md")).sort().map((f) => {
-      const g = splitFrontmatter(readFileSync(join(gdir, f), "utf8"));
-      const text = (g && !g.unclosed ? g.body.join("\n") : readFileSync(join(gdir, f), "utf8")).trim();
-      return { name: f.replace(/\.md$/, ""), text };
-    })
-    : [];
-  const fu = join(dir, "followups.md");
-  const followups = existsSync(fu) ? readFileSync(fu, "utf8").split(/^---[ \t]*$/m).map((s) => s.trim()).filter(Boolean) : [];
-  let tools = Array.isArray(settings.allowed_tools) ? settings.allowed_tools.map((t) => String(t).replace(/\(.*$/, "").trim()) : ["Write", "Edit", "Bash"];
-  tools = [...new Set(["Read", "Glob", "Grep", "Skill", ...tools])].filter((t) => t && !OUTWARD.includes(t));
-  return {
-    dir,
-    name: String(meta.name || basename(resolve(dir))),
-    prompt,
-    followups,
-    maxTurns: Number(settings.max_turns) || 30,
-    timeout: Number(settings.timeout_seconds) || 900,
-    tools,
-    expected: String(meta.expected_outcome || "").trim(),
-    scaffold: meta.context && typeof meta.context === "object" ? meta.context.scaffold_script : undefined,
-    graders,
-  };
+// One session of `agent` in `project`, a turn for each thing the user says. Returns the turns and the trace's events.
+// Claude Code gets the skill through `skillHome` (added with --add-dir); Codex gets `codexSkill` installed in its
+// throwaway CODEX_HOME, where a user-level skill lives: one in the project is used as part of the project.
+async function session(agent, cmd, { root, project, said, maxTurns, timeout, tools, skillHome, codexSkill, sandbox, a, trace }) {
+  const turns = [];
+  let codexHome = null;
+  try {
+    let args;
+    let env;
+    if (agent === "claude") {
+      env = sessionEnv();
+      args = [
+        "-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "project,local",
+        "--settings", settingsFor(root, sandbox !== "read-only"), "--strict-mcp-config",
+        "--tools", tools.join(","), "--disallowedTools", OUTWARD.join(","), "--max-turns", String(maxTurns),
+        ...claudeModelArgs(a),
+      ];
+      if (sandbox !== "read-only") args.push("--dangerously-skip-permissions");
+      if (skillHome) args.push("--add-dir", skillHome);
+    } else {
+      const c = codexEnv(root, { sandbox, model: a.model, effort: a.effort });
+      env = c.env;
+      codexHome = c.home;
+      if (codexSkill) installSkill(codexSkill.dir, join(codexHome, "skills"), codexSkill.description);
+    }
+    const id = randomUUID();
+    let thread = null;
+    for (let k = 0; k < said.length; k++) {
+      let turnArgs;
+      if (agent === "claude") turnArgs = [...args, ...(k === 0 ? ["--session-id", id] : ["--resume", id])];
+      else if (k === 0) turnArgs = ["exec", "--json", "--skip-git-repo-check", "-C", project, "-"];
+      else turnArgs = ["exec", "resume", "--json", "--skip-git-repo-check", thread, "-"];
+      const started = Date.now();
+      const t = await runAgent(cmd, turnArgs, { cwd: project, env, input: said[k], timeoutMs: timeout * 1000, trace, marker: { turn: k + 1, said: said[k] } });
+      const r = turnResult(agent, t);
+      if (r.thread) thread = r.thread;
+      turns.push({
+        said: said[k], exit: t.exit, timedOut: t.timedOut, ms: Date.now() - started, cost: r.cost, tokens: r.tokens,
+        error: r.error, reply: r.reply, errorText: r.error ? String(r.errorText || "").slice(0, 2000) : undefined,
+      });
+      if (r.error || (agent === "codex" && !thread)) break;
+    }
+  } finally {
+    if (codexHome) dropCodexHome(codexHome);
+  }
+  return { turns, events: readEvents(trace) };
 }
 
-async function runCase(c, a, claude) {
-  const label = a.label;
-  const folder = resolve(a.out, `${c.name}-${label}`);
+// ---------------------------------------------------------------- evals
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+// The folder that `files` paths start from: the one holding evals/.
+function evalBase(file) {
+  const d = dirname(resolve(file));
+  return basename(d) === "evals" ? dirname(d) : d;
+}
+
+function evalFolder(e) {
+  return "eval-" + (typeof e.name === "string" && e.name ? e.name : String(e.id));
+}
+
+function evalProblems(file) {
+  const out = [];
+  const add = (level, code, message) => out.push({ level, code, message });
+  let spec;
+  try { spec = JSON.parse(readFileSync(file, "utf8")); } catch (e) {
+    add("error", "evals.json", `not readable JSON: ${e.message}`);
+    return out;
+  }
+  if (!spec || !Array.isArray(spec.evals)) {
+    add("error", "evals.list", `needs an "evals" list: {"skill_name": "...", "evals": [{"id": 1, "prompt": "...", "expected_output": "...", "assertions": ["..."]}]}.`);
+    return out;
+  }
+  if (!spec.evals.length) add("error", "evals.list", "the evals list is empty.");
+  const base = evalBase(file);
+  const ids = new Set();
+  const folders = new Set();
+  spec.evals.forEach((e, k) => {
+    if (!e || typeof e !== "object" || Array.isArray(e)) return add("error", "eval.shape", `item ${k + 1} is not an object.`);
+    const at = `eval ${e.id ?? "#" + (k + 1)}`;
+    if (e.id === undefined || e.id === null || e.id === "") add("error", "eval.id", `item ${k + 1} has no id.`);
+    else if (ids.has(String(e.id))) add("error", "eval.id", `${at}: another eval has the same id.`);
+    else ids.add(String(e.id));
+    if (e.name !== undefined && (typeof e.name !== "string" || !SLUG.test(e.name))) add("error", "eval.name", `${at}: name "${e.name}" may use only lowercase letters, digits and single hyphens; it names the results folder.`);
+    const folder = evalFolder(e);
+    if (folders.has(folder)) add("error", "eval.name", `${at}: another eval also gets the folder ${folder}. Give each a different name.`);
+    folders.add(folder);
+    if (typeof e.prompt !== "string" || !e.prompt.trim()) add("error", "eval.prompt", `${at} has no prompt: what the user says, the way they would say it.`);
+    if (typeof e.expected_output !== "string" || !e.expected_output.trim()) add("error", "eval.expected", `${at} has no expected_output: what a good result looks like.`);
+    if (e.assertions === undefined) add("warning", "eval.assertions", `${at} has no assertions yet. Add them before grading: one checkable statement each.`);
+    else if (!Array.isArray(e.assertions) || e.assertions.some((s) => typeof s !== "string" || !s.trim())) add("error", "eval.assertions", `${at}: assertions must be a list of statements.`);
+    if (e.files !== undefined) {
+      if (!Array.isArray(e.files) || e.files.some((f) => typeof f !== "string" || !f.trim())) add("error", "eval.files", `${at}: files must be a list of paths.`);
+      else for (const f of e.files) if (!existsSync(resolve(base, f))) add("error", "eval.files", `${at}: ${f} does not exist. Paths start from ${base}.`);
+    }
+    if (e.followups !== undefined && (!Array.isArray(e.followups) || e.followups.some((s) => typeof s !== "string" || !s.trim()))) add("error", "eval.followups", `${at}: followups must be a list of what the user says next, one per turn.`);
+    for (const key of ["max_turns", "timeout_seconds"]) {
+      if (e[key] !== undefined && !(Number.isInteger(e[key]) && e[key] > 0)) add("error", "eval." + key, `${at}: ${key} must be a whole number above 0.`);
+    }
+  });
+  return out;
+}
+
+function readEvals(file) {
+  const errors = evalProblems(file).filter((p) => p.level === "error");
+  if (errors.length) throw new UsageError(`${file}:\n` + errors.map((p) => `  ${p.code}: ${p.message}`).join("\n"));
+  return { spec: JSON.parse(readFileSync(file, "utf8")), base: evalBase(file) };
+}
+
+// Where each of an eval's files lands in the project: its path below evals/files/.
+function evalCopies(e, base, project) {
+  return (e.files || []).map((f) => {
+    const rel = f.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^evals\/files(?:\/|$)/, "");
+    return { src: resolve(base, f), dest: join(project, rel) };
+  });
+}
+
+function pickIteration(ws, given, evals, side) {
+  if (given !== undefined) return positiveInt(given, "iteration", 1);
+  const nums = existsSync(ws) ? readdirSync(ws).map((n) => (n.match(/^iteration-(\d+)$/) || [])[1]).filter(Boolean).map(Number) : [];
+  if (!nums.length) return 1;
+  const last = Math.max(...nums);
+  return evals.some((e) => existsSync(join(ws, `iteration-${last}`, evalFolder(e), side))) ? last + 1 : last;
+}
+
+// ---------------------------------------------------------------- run
+
+async function runEval(e, folder, ctx) {
+  const { a, agent, cmd, base, side } = ctx;
   mkdirSync(folder, { recursive: true });
   const root = canonical(folder);
-  const project = join(root, "project");
-  if (a.scaffold && c.scaffold) {
-    mkdirSync(project, { recursive: true });
-    const r = spawnSync("bash", [resolve(c.dir, c.scaffold).replace(/\\/g, "/")], { cwd: project, encoding: "utf8", windowsHide: true });
-    if (r.status !== 0) throw new Error(`${c.name}: ${c.scaffold} failed: ${(r.stderr || r.error || "").toString().trim()}`);
-  } else {
-    newProject(project, join(c.dir, "files"));
-  }
+  const project = join(root, "outputs");
+  newProject(project, evalCopies(e, base, project));
   let name = null;
-  const args = [
-    "-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "project,local",
-    "--settings", settingsFor(root, true), "--strict-mcp-config", "--dangerously-skip-permissions",
-    "--tools", c.tools.join(","), "--disallowedTools", OUTWARD.join(","), "--max-turns", String(c.maxTurns),
-    ...modelArgs(a),
-  ];
-  if (a.skill) {
-    name = installSkill(a.skill, join(root, "skill-home"));
-    args.push("--add-dir", join(root, "skill-home"));
+  let skillHome = null;
+  if (a.skill && agent === "claude") {
+    skillHome = join(root, "skill-home");
+    name = installSkill(a.skill, join(skillHome, ".claude", "skills"));
+  } else if (a.skill) {
+    name = skillName(a.skill);
   }
+  const said = [e.prompt, ...(e.followups || [])];
   const trace = join(root, "trace.jsonl");
-  const session = randomUUID();
-  const said = [c.prompt, ...c.followups];
-  const turns = [];
-  for (let k = 0; k < said.length; k++) {
-    const extra = k === 0 ? ["--session-id", session] : ["--resume", session];
-    const started = Date.now();
-    const t = await runClaude(claude, [...args, ...extra], { cwd: project, input: said[k], timeoutMs: c.timeout * 1000, trace, marker: { turn: k + 1, said: said[k] } });
-    const r = t.result || {};
-    turns.push({
-      said: said[k], exit: t.exit, timedOut: t.timedOut, seconds: Math.round((Date.now() - started) / 1000),
-      cost: r.total_cost_usd || 0, numTurns: r.num_turns, error: Boolean(r.is_error) || !t.result || t.timedOut,
-      reply: r.result || "", stderr: t.result ? undefined : t.stderr,
-    });
-    if (turns[k].error) break;
-  }
-  const events = readEvents(trace);
-  const init = events.find((e) => e.type === "system" && e.subtype === "init") || {};
+  const { turns, events } = await session(agent, cmd, {
+    root, project, said, maxTurns: e.max_turns || 30, timeout: e.timeout_seconds || 900, a, trace, skillHome,
+    codexSkill: agent === "codex" && a.skill ? { dir: a.skill } : null,
+    tools: ["Read", "Glob", "Grep", "Skill", "Write", "Edit", "Bash", ...(WIN ? ["PowerShell"] : [])], sandbox: "workspace-write",
+  });
+  const init = events.find((x) => x.type === "system" && x.subtype === "init") || {};
   const calls = toolCalls(events);
   let changed = [];
   try { changed = git(project, "status", "--porcelain", "-uall").split("\n").filter((l) => l.trim()); } catch { /* project may be gone */ }
+  const ms = turns.reduce((n, t) => n + t.ms, 0);
+  const tokens = turns.reduce((n, t) => n + t.tokens, 0);
   const summary = {
-    case: c.name, label, skill: name, skillSource: a.skill ? resolve(a.skill) : null,
-    model: init.model || a.model || null, claude: init.claude_code_version || null,
-    cost: +turns.reduce((n, t) => n + t.cost, 0).toFixed(4), seconds: turns.reduce((n, t) => n + t.seconds, 0),
+    eval: e.id, folder: evalFolder(e), side, agent, skill: name, skillSource: a.skill ? resolve(a.skill) : null,
+    model: init.model || a.model || ctx.model || null, version: init.claude_code_version || ctx.version || null,
+    cost: agent === "claude" ? +turns.reduce((n, t) => n + t.cost, 0).toFixed(4) : null, tokens, seconds: Math.round(ms / 1000),
     failed: turns.some((t) => t.error) || turns.length < said.length,
-    skillsLoaded: calledByName(said, init.slash_commands, loadedSkills(calls)), tools: calls.map((x) => x.name), blocked: blockedCount(events), changed,
-    turns: turns.map(({ reply, ...rest }) => rest), folder: root,
+    skillsLoaded: calledByName(said, init.slash_commands, loadedSkills(calls)), tools: calls.map((x) => x.name),
+    blocked: blockedCount(events), changed, turns: turns.map(({ reply, ...rest }) => rest), path: root,
   };
   writeFileSync(join(root, "run.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
-  writeFileSync(join(root, "reply.md"), turns.map((t, k) =>
+  writeFileSync(join(root, "timing.json"), JSON.stringify({ total_tokens: tokens, duration_ms: ms }, null, 2) + "\n", "utf8");
+  writeFileSync(join(root, "grading.json"), JSON.stringify({
+    expected_output: e.expected_output,
+    assertion_results: (e.assertions || []).map((text) => ({ text, passed: null, evidence: "" })),
+    summary: { passed: 0, failed: 0, total: (e.assertions || []).length, pass_rate: null },
+  }, null, 2) + "\n", "utf8");
+  writeFileSync(join(root, "transcript.md"), turns.map((t, k) =>
     `## Turn ${k + 1}: the user\n\n${t.said}\n\n## Turn ${k + 1}: the agent\n\n${t.reply || "(no reply" + (t.timedOut ? ": timed out" : "") + ")"}\n`).join("\n"), "utf8");
-  writeFileSync(join(root, "grade.md"), [
-    `# ${c.name} · ${label}`, "",
-    `Expected: ${c.expected || "(case.yaml has no expected_outcome)"}`, "",
-    "Mark each grader PASS or FAIL from what the run did, not from what the reply says it did: read the tool calls",
-    "in trace.jsonl and the files in project/. Give the evidence in one line.", "",
-    "| Grader | PASS / FAIL | Evidence |", "| --- | --- | --- |",
-    ...c.graders.map((g) => `| ${g.name}: ${g.text.replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|")} | | |`), "",
-  ].join("\n"), "utf8");
   return summary;
 }
 
 async function cmdRun(argv) {
-  const a = parseArgs(argv, ["without", "scaffold"], ["skill", "label", "out", "model", "effort", "max-budget-usd", "jobs"]);
+  const a = parseArgs(argv, ["without"], ["skill", "side", "agent", "workspace", "iteration", "runs", "only", "model", "effort", "max-budget-usd", "jobs"]);
   if (a.help) return console.log(HELP.run), 0;
-  if (!a._.length) throw new UsageError("Name at least one case folder.");
   if (!a.skill === !a.without) throw new UsageError("Give either --skill <folder> or --without.");
   if (a.skill && !existsSync(join(a.skill, "SKILL.md"))) throw new UsageError(`${a.skill} has no SKILL.md.`);
-  const jobs = positiveInt(a.jobs, "jobs", 1);
-  a.label = a.label || (a.skill ? skillName(a.skill) : "none");
-  a.out = a.out || join(tmpdir(), "skill-runs");
-  const cases = a._.map(readCase);
-  for (const c of cases) {
-    const folder = resolve(a.out, `${c.name}-${a.label}`);
-    if (existsSync(folder)) throw new UsageError(`${folder} already exists. Give this run another --label; old runs are never overwritten.`);
+  if (a._.length > 1) throw new UsageError("Name one evals.json.");
+  const file = a._[0] || (a.skill ? join(a.skill, "evals", "evals.json") : null);
+  if (!file) throw new UsageError("With --without, name the evals.json to run.");
+  if (!existsSync(file)) throw new UsageError(`${file} does not exist. Name the evals.json to run.`);
+  const { spec, base } = readEvals(file);
+  let evals = spec.evals;
+  if (a.only) {
+    const want = a.only.split(",").map((s) => s.trim());
+    evals = evals.filter((e) => want.includes(String(e.id)) || want.includes(e.name));
+    if (!evals.length) throw new UsageError(`No eval has the id or name ${a.only}.`);
   }
-  const claude = findClaude();
+  const agent = pickAgent(a);
+  const side = a.side || (a.without ? "without_skill" : "with_skill");
+  if (!/^[a-z0-9_-]+$/i.test(side)) throw new UsageError(`--side "${side}" may use only letters, digits, _ and -; it names a folder.`);
+  const runs = positiveInt(a.runs, "runs", 1);
+  const jobs = positiveInt(a.jobs, "jobs", 1);
+  const label = typeof spec.skill_name === "string" && spec.skill_name ? spec.skill_name : a.skill ? skillName(a.skill) : basename(base);
+  const ws = resolve(a.workspace || join(tmpdir(), "skill-runs", `${label}-workspace`));
+  const iteration = pickIteration(ws, a.iteration, evals, side);
+  const iterDir = join(ws, `iteration-${iteration}`);
+  const list = evals.flatMap((e) => Array.from({ length: runs }, (_, k) => ({ e, folder: join(iterDir, evalFolder(e), side, ...(runs > 1 ? [`run-${k + 1}`] : [])) })));
+  for (const x of list) {
+    if (existsSync(x.folder)) throw new UsageError(`${x.folder} already exists. Give another --iteration or --side; old runs are never overwritten.`);
+  }
+  const cmd = agent === "claude" ? findClaude() : findCodex();
+  const ctx = { a, agent, cmd, base, side, version: agent === "codex" ? agentVersion(cmd) : null, model: null };
+  if (agent === "codex") ctx.model = codexModel(a);
+  console.log(`${iterDir} · ${side} · ${agent} · ${list.length} run(s)`);
   let failed = 0;
-  await pool(cases, jobs, async (c) => {
+  await pool(list, jobs, async ({ e, folder }) => {
+    const where = relative(iterDir, folder).replace(/\\/g, "/");
     let s;
     try {
-      s = await runCase(c, a, claude);
-    } catch (e) {
+      s = await runEval(e, folder, ctx);
+    } catch (err) {
       failed++;
-      console.log(`${c.name}-${a.label}: could not run: ${e.message}`);
+      console.log(`${where}: could not run: ${err.message}`);
       return;
     }
     if (s.failed) failed++;
-    const err = s.turns.find((t) => t.error);
+    const bad = s.turns.find((t) => t.error);
     console.log([
-      `${c.name}-${a.label}: ${s.failed ? "FAILED" : "done"} · ${s.turns.length} turn(s), ${money(s.cost)}, ${s.seconds}s · model ${s.model || "?"}`,
-      `  skills loaded: ${s.skillsLoaded.join(", ") || "none"} · files changed: ${s.changed.length} · blocked: ${s.blocked}`,
-      err ? `  ${err.timedOut ? "timed out" : "error"}: ${(err.stderr || err.reply || "no result event").toString().trim().slice(0, 300)}` : null,
-      `  ${s.folder}  (grade it in grade.md)`,
+      `${where}: ${s.failed ? "FAILED" : "done"} · ${s.turns.length} turn(s), ${s.cost === null ? "" : money(s.cost) + ", "}${s.tokens} tokens, ${s.seconds}s · model ${s.model || "?"}`,
+      `  skills loaded: ${s.skillsLoaded.join(", ") || "none"} · files changed: ${s.changed.length}` + (agent === "claude" ? ` · blocked: ${s.blocked}` : ""),
+      bad ? `  ${bad.timedOut ? "timed out" : "error"}: ${(bad.errorText || "no result").toString().trim().slice(0, 300)}` : null,
     ].filter(Boolean).join("\n"));
   });
+  console.log(`\nGrade each run: in its grading.json, set passed and evidence for every assertion, from trace.jsonl and outputs/,\nnot from what the reply says. Then: node skill.mjs benchmark ${iterDir}`);
   return failed ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- benchmark
+
+function readJsonFile(file) {
+  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
+}
+
+function subdirs(dir) {
+  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
+}
+
+function stat(xs) {
+  if (!xs.length) return { mean: null, stddev: null };
+  const mean = xs.reduce((n, x) => n + x, 0) / xs.length;
+  const sd = xs.length > 1 ? Math.sqrt(xs.reduce((n, x) => n + (x - mean) ** 2, 0) / (xs.length - 1)) : 0;
+  return { mean, stddev: sd };
+}
+
+function summarize(rows) {
+  const r = (v, d) => (v === null ? null : +v.toFixed(d));
+  const s = (xs, d) => { const o = stat(xs); return { mean: r(o.mean, d), stddev: r(o.stddev, d) }; };
+  return {
+    pass_rate: s(rows.map((x) => x.pass_rate), 3), time_seconds: s(rows.map((x) => x.time_seconds), 1),
+    tokens: s(rows.map((x) => x.tokens), 0), runs: rows.length,
+  };
+}
+
+function cmdBenchmark(argv) {
+  const a = parseArgs(argv, [], []);
+  if (a.help) return console.log(HELP.benchmark), 0;
+  if (a._.length !== 1) throw new UsageError("Name one iteration folder.");
+  const dir = resolve(a._[0]);
+  if (!existsSync(dir)) throw new UsageError(`${dir} does not exist.`);
+  const sides = {};
+  const perEval = {};
+  const ungraded = [];
+  for (const ev of subdirs(dir)) {
+    for (const side of subdirs(join(dir, ev))) {
+      const sd = join(dir, ev, side);
+      const runDirs = existsSync(join(sd, "grading.json")) ? [sd] : subdirs(sd).filter((n) => /^run-\d+$/.test(n)).map((n) => join(sd, n));
+      for (const rd of runDirs) {
+        const file = join(rd, "grading.json");
+        const g = readJsonFile(file);
+        const res = Array.isArray(g?.assertion_results) ? g.assertion_results : [];
+        if (!res.length || res.some((x) => typeof x.passed !== "boolean")) {
+          ungraded.push(relative(dir, rd).replace(/\\/g, "/"));
+          continue;
+        }
+        const passed = res.filter((x) => x.passed).length;
+        g.summary = { passed, failed: res.length - passed, total: res.length, pass_rate: +(passed / res.length).toFixed(4) };
+        writeFileSync(file, JSON.stringify(g, null, 2) + "\n", "utf8");
+        const t = readJsonFile(join(rd, "timing.json")) || {};
+        const row = { pass_rate: g.summary.pass_rate, time_seconds: (t.duration_ms || 0) / 1000, tokens: t.total_tokens || 0 };
+        (sides[side] ||= []).push(row);
+        ((perEval[ev] ||= {})[side] ||= []).push(row);
+      }
+    }
+  }
+  if (!Object.keys(sides).length && !ungraded.length) throw new UsageError(`${dir} holds no runs. Name an iteration-N folder that \`run\` wrote.`);
+  const run_summary = {};
+  for (const [side, rows] of Object.entries(sides)) run_summary[side] = summarize(rows);
+  const baseline = run_summary.without_skill ? "without_skill" : run_summary.old_skill ? "old_skill" : null;
+  if (run_summary.with_skill && baseline) {
+    const w = run_summary.with_skill;
+    const b = run_summary[baseline];
+    const d = (k, n) => +(w[k].mean - b[k].mean).toFixed(n);
+    run_summary.delta = { pass_rate: d("pass_rate", 3), time_seconds: d("time_seconds", 1), tokens: d("tokens", 0) };
+  }
+  const evals = {};
+  for (const [ev, bySide] of Object.entries(perEval)) {
+    evals[ev] = {};
+    for (const [side, rows] of Object.entries(bySide)) evals[ev][side] = summarize(rows).pass_rate.mean;
+  }
+  const out = { run_summary, baseline, evals, ungraded };
+  writeFileSync(join(dir, "benchmark.json"), JSON.stringify(out, null, 2) + "\n", "utf8");
+  for (const [side, s] of Object.entries(run_summary)) {
+    if (side === "delta") continue;
+    const sd = (o) => (s.runs > 1 ? ` ± ${o.stddev}` : "");
+    console.log(`${side.padEnd(14)} ${String(s.runs).padStart(3)} run(s) · pass rate ${s.pass_rate.mean}${sd(s.pass_rate)} · ${s.time_seconds.mean}s${sd(s.time_seconds)} · ${s.tokens.mean} tokens${sd(s.tokens)}`);
+  }
+  if (run_summary.delta) console.log(`delta (with_skill − ${baseline}): pass rate ${run_summary.delta.pass_rate} · ${run_summary.delta.time_seconds}s · ${run_summary.delta.tokens} tokens`);
+  if (ungraded.length) console.log(`not graded yet, left out: ${ungraded.join(", ")}`);
+  console.log(join(dir, "benchmark.json"));
+  return ungraded.length ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- triggers
 
 async function cmdTriggers(argv) {
-  const a = parseArgs(argv, [], ["skill", "runs", "group", "description", "label", "out", "model", "effort", "max-budget-usd", "jobs"]);
+  const a = parseArgs(argv, [], ["skill", "agent", "runs", "description", "fixture", "out", "model", "effort", "max-budget-usd", "jobs"]);
   if (a.help) return console.log(HELP.triggers), 0;
-  if (a._.length !== 1) throw new UsageError("Name one prompts file.");
+  if (a._.length !== 1) throw new UsageError("Name one queries file.");
   if (!a.skill) throw new UsageError("Give --skill <folder>.");
   if (!existsSync(join(a.skill, "SKILL.md"))) throw new UsageError(`${a.skill} has no SKILL.md.`);
   const file = a._[0];
-  let spec;
-  try { spec = JSON.parse(readFileSync(file, "utf8")); } catch (e) { throw new UsageError(`${file} is not readable JSON: ${e.message}`); }
-  if (!Array.isArray(spec.prompts)) throw new UsageError(`${file} needs a "prompts" list.`);
-  const prompts = spec.prompts.filter((p) => !a.group || p.group === a.group);
-  if (!prompts.length) throw new UsageError(a.group ? `No prompt has group "${a.group}".` : "The prompts list is empty.");
-  for (const [k, p] of prompts.entries()) {
-    if (typeof p.prompt !== "string" || typeof p.trigger !== "boolean") throw new UsageError(`Prompt ${k + 1} needs "prompt" (text) and "trigger" (true or false).`);
+  let queries;
+  try { queries = JSON.parse(readFileSync(file, "utf8")); } catch (e) { throw new UsageError(`${file} is not readable JSON: ${e.message}`); }
+  if (!Array.isArray(queries) || !queries.length) throw new UsageError(`${file} must be a list: [{"query": "...", "should_trigger": true}, ...].`);
+  for (const [k, q] of queries.entries()) {
+    if (typeof q?.query !== "string" || !q.query.trim() || typeof q.should_trigger !== "boolean") throw new UsageError(`Item ${k + 1} of ${file} needs "query" (text) and "should_trigger" (true or false).`);
   }
+  const agent = pickAgent(a);
   const runs = positiveInt(a.runs, "runs", 3);
   const jobs = positiveInt(a.jobs, "jobs", 4);
-  const label = a.label || skillName(a.skill);
-  const base = resolve(a.out || join(tmpdir(), "skill-runs"), `triggers-${label}`);
-  if (existsSync(base)) throw new UsageError(`${base} already exists. Give this run another --label; old runs are never overwritten.`);
-  const fixture = spec.fixture ? resolve(dirname(file), spec.fixture) : null;
+  const fixture = a.fixture ? resolve(a.fixture) : null;
   if (fixture && !existsSync(fixture)) throw new UsageError(`The fixture ${fixture} does not exist.`);
-  mkdirSync(base, { recursive: true });
-  const root = canonical(base);
-  const name = installSkill(a.skill, join(root, "skill-home"), a.description);
-  const claude = findClaude();
-  const jobsList = prompts.flatMap((p, i) => Array.from({ length: runs }, (_, r) => ({ p, i, r })));
-  const results = await pool(jobsList, jobs, async ({ p, i, r }) => {
+  const name0 = skillName(a.skill);
+  const out = resolve(a.out || join(tmpdir(), "skill-runs"));
+  const stem = `triggers-${name0}-${basename(file).replace(/\.json$/i, "")}-${agent}`;
+  let n = 1;
+  while (existsSync(join(out, `${stem}-${n}`))) n++;
+  mkdirSync(join(out, `${stem}-${n}`), { recursive: true });
+  const root = canonical(join(out, `${stem}-${n}`));
+  const cmd = agent === "claude" ? findClaude() : findCodex();
+  let skillHome = null;
+  if (agent === "claude") {
+    skillHome = join(root, "skill-home");
+    installSkill(a.skill, join(skillHome, ".claude", "skills"), a.description);
+  }
+  const list = queries.flatMap((q, i) => Array.from({ length: runs }, (_, r) => ({ q, i, r })));
+  const results = await pool(list, jobs, async ({ q, i, r }) => {
     const dir = join(root, `${i + 1}-${r + 1}`);
-    newProject(join(dir, "project"), fixture);
-    const args = [
-      "-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "project,local",
-      "--settings", settingsFor(dir, false), "--strict-mcp-config", "--tools", "Read,Glob,Grep,Skill",
-      "--max-turns", "6", "--add-dir", join(root, "skill-home"), ...modelArgs(a),
-    ];
+    const project = join(dir, "project");
+    newProject(project, fixture ? [{ src: fixture, dest: project }] : []);
     const trace = join(dir, "trace.jsonl");
-    const t = await runClaude(claude, args, { cwd: join(dir, "project"), input: p.prompt, timeoutMs: 300000, trace, marker: { prompt: i + 1, run: r + 1 } });
-    const loaded = loadedSkills(toolCalls(readEvents(trace)));
-    return { i, hit: loaded.includes(name), others: loaded.filter((n) => n !== name), cost: t.result?.total_cost_usd || 0, error: !t.result };
+    const { turns, events } = await session(agent, cmd, {
+      root: dir, project, said: [q.query], maxTurns: 6, timeout: 300, a, trace, skillHome,
+      codexSkill: agent === "codex" ? { dir: a.skill, description: a.description } : null,
+      tools: ["Read", "Glob", "Grep", "Skill"], sandbox: "read-only",
+    });
+    const loaded = loadedSkills(toolCalls(events));
+    const t = turns[0] || {};
+    return { i, hit: loaded.includes(name0), others: loaded.filter((x) => x !== name0), cost: t.cost || 0, tokens: t.tokens || 0, error: !turns.length || Boolean(t.error) };
   });
-  const init = readEvents(join(root, "1-1", "trace.jsonl")).find((e) => e.subtype === "init") || {};
-  const rows = prompts.map((p, i) => {
+  const rows = queries.map((q, i) => {
     const mine = results.filter((x) => x.i === i);
-    const loaded = mine.filter((x) => x.hit).length;
-    const triggered = loaded * 2 > runs;
+    const triggers = mine.filter((x) => x.hit).length;
+    const rate = +(triggers / runs).toFixed(3);
     return {
-      prompt: p.prompt, trigger: p.trigger, group: p.group || null, loaded, runs, triggered,
-      pass: triggered === p.trigger, errors: mine.filter((x) => x.error).length,
+      query: q.query, should_trigger: q.should_trigger, triggers, runs, trigger_rate: rate,
+      pass: q.should_trigger ? rate > 0.5 : rate < 0.5, errors: mine.filter((x) => x.error).length,
       others: [...new Set(mine.flatMap((x) => x.others))],
     };
   });
-  const cost = results.reduce((n, x) => n + x.cost, 0);
-  const out = {
-    skill: name, description: a.description ?? null, model: init.model || a.model || null,
-    claude: init.claude_code_version || null, runs, cost: +cost.toFixed(4),
-    passed: rows.filter((x) => x.pass).length, of: rows.length, prompts: rows,
+  const cost = results.reduce((s, x) => s + x.cost, 0);
+  const tokens = results.reduce((s, x) => s + x.tokens, 0);
+  const init = readEvents(join(root, "1-1", "trace.jsonl")).find((e) => e.subtype === "init") || {};
+  const summary = {
+    skill: name0, agent, description: a.description ?? null, queries: resolve(file),
+    model: init.model || (agent === "codex" ? codexModel(a) : a.model) || null, version: init.claude_code_version || (agent === "codex" ? agentVersion(cmd) : null),
+    runs, cost: agent === "claude" ? +cost.toFixed(4) : null, tokens,
+    passed: rows.filter((x) => x.pass).length, of: rows.length, results: rows,
   };
-  writeFileSync(join(root, "results.json"), JSON.stringify(out, null, 2) + "\n", "utf8");
+  writeFileSync(join(root, "results.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
   for (const x of rows) {
-    const what = x.trigger ? "should load " : "should not  ";
+    const what = x.should_trigger ? "should load" : "should not ";
     const note = [x.others.length ? `also loaded: ${x.others.join(", ")}` : "", x.errors ? `${x.errors} run(s) failed` : ""].filter(Boolean).join("; ");
-    console.log(`${x.pass ? "PASS" : "FAIL"}  ${x.loaded}/${x.runs}  ${what} ${(x.group || "").padEnd(5)}  ${x.prompt.replace(/\s+/g, " ").slice(0, 70)}${note ? "  (" + note + ")" : ""}`);
+    console.log(`${x.pass ? "PASS" : "FAIL"}  ${x.triggers}/${x.runs}  ${what}  ${x.query.replace(/\s+/g, " ").slice(0, 70)}${note ? "  (" + note + ")" : ""}`);
   }
-  const groups = [...new Set(rows.map((x) => x.group || "all"))];
-  console.log(`\n${out.passed} of ${out.of} passed` + (groups.length > 1 ? " (" + groups.map((g) => {
-    const gs = rows.filter((x) => (x.group || "all") === g);
-    return `${g} ${gs.filter((x) => x.pass).length}/${gs.length}`;
-  }).join(", ") + ")" : "") + ` · ${money(cost)} · model ${out.model || "?"} · ${join(root, "results.json")}`);
+  console.log(`\n${summary.passed} of ${summary.of} passed · ${summary.cost === null ? "" : money(cost) + " · "}${tokens} tokens · ${agent} · ${join(root, "results.json")}`);
   return rows.some((x) => x.errors) ? 1 : 0;
 }
 
@@ -948,6 +1283,7 @@ async function main(argv) {
     }
     if (command === "check") return cmdCheck(rest);
     if (command === "run") return await cmdRun(rest);
+    if (command === "benchmark") return cmdBenchmark(rest);
     if (command === "triggers") return await cmdTriggers(rest);
     if (command === "guard") return await cmdGuard(rest);
     throw new UsageError(`Unknown command "${command}".`);
