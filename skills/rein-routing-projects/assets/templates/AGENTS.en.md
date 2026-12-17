@@ -1,16 +1,16 @@
 <!-- rein-routing-projects:begin -->
 # Router repository
 
-When a request comes in here, settle three things before touching anything: which project it is about, whether it touches several projects, and where to make the change.
+When a request comes in here, settle three things before touching anything: which project it is about, whether it touches several projects, and what to change in each. Then go to that project and change it there.
 This repository holds only a project index and a few pages of rules, never any project's code or documents. The projects live in: __ROOTS__.
-Script: `__TOOL__`, written `route.mjs` below.
+Script: `node .router/route.mjs`, written `route.mjs` below. It finds this repository by itself; when you run it from somewhere else, give the full path of `.router/route.mjs`.
 
 ## 1. Which project
 
-1. Read `registry/index.md`: one line per project, with its name, aliases, a one-sentence description, path, how to enter it, its rule files, and how many projects use it.
+1. Read `registry/index.md`: one line per project, with its name, aliases, a one-sentence description, path, rule files, whether it carries its own configuration, and how many projects use it.
 2. Pick in this order: the project the user named → one whose name, alias or description fits. Once picked, tell the user in one sentence ("I take this to be X, because …") and go on without waiting.
 3. Two or more fit, or none does: list the candidates and let the user choose. Do not guess.
-4. A name that does not match, a path that is gone, or a scan date at the top of the index older than 7 days: run `route.mjs scan` first. If projects still have no description after the scan, draft them as `__DESCRIBE__` says and tell the user which ones you drafted.
+4. A name that does not match, a path that is gone, or a scan date at the top of the index older than 7 days: run `route.mjs scan` first. If projects still have no description after the scan, draft them as `.router/describing-projects.md` says and tell the user which ones you drafted.
 
 ## 2. One project or several
 
@@ -22,19 +22,15 @@ __CHECKS__
 
 A change to the inside only, with the outward use unchanged, is one project.
 
-Several: read `__MANY__` first and follow it. Section 3 below covers one project.
+Several: read `.router/many-projects.md` first and follow it. Section 3 below covers one project.
 
-## 3. Where to change it: the "how to enter" column in the index
+## 3. Changing it in the project
 
-**Edit here**: read its rule file at the root (`AGENTS.md`, or `CLAUDE.md` when there is none), and its proxy rules when the index lists them. Make the change in this session by its rules, then run its own checks. If you cannot write in that folder (no permission), give the user your tool's start command from `README.md` and ask them to restart.
+Start a session in that project, use a subagent, or switch to its folder: how you get there is your choice. Once there:
 
-**Work inside**: it carries its own skills, settings, hooks or MCP servers, and they apply only to a session started in that project; a `cd` into its folder from the command line does not count. So **do not change any of its files in this session**, and do not make up for it by reading its skills and following them by hand (its permissions and hooks still would not apply). You may read its rules and code and say what needs changing; then stop and ask the user to go in. (In Claude Code, editing these projects from here asks first or is refused: that is the signal to stop.) Depending on which tool you are:
-
-__ENTER__
-
-By default ask the user to go in: say first what is to be done, and give the path of its proxy rules if it has them. Only when the user says they need not watch, start a background session there, with a brief that states four things: what to do, what counts as done, which files it may touch, and that it must not push; add the proxy rules path if there is one.
-
-**A project with no rule file**: if it is the user's own repository, draft an `AGENTS.md` the first time you change it and add it once the user agrees. If it is not theirs, or they say no files may be added to it, write its rules here as `rules/<project>.md` (proxy rules) and add nothing to that repository.
+1. Read its rule file at the root, if it has one (`AGENTS.md`, or `CLAUDE.md` when there is none), make the change by its rules, then run its own checks.
+2. A project the index marks as carrying its own configuration (its own skills, hooks, MCP servers, settings): these apply only to a session started in that project; a `cd` into its folder or a subagent does not count. Change it in a way that makes them apply. If your way cannot, tell the user and let them decide; do not carry on as usual.
+3. You cannot get there, or cannot write in that folder: tell the user where it is stuck; do not work around it.
 
 ## 4. What needs the user's yes
 
@@ -44,10 +40,10 @@ A change list; pushing, merging, releasing, deleting branches; changing global c
 
 - `git status` before touching any project. Uncommitted changes: stop and ask; do not stash or overwrite.
 - A project's own rules are never copied here; only where to read them. Where a project's documents go is not this repository's business.
-- When several projects change together, the change list and progress belong to this repository: they go in `docs/process/work/<date>-<short-name>/` and are committed here.
+- When several projects change together, the change list goes in this repository at `docs/process/work/<date>-<short-name>/plan.md`.
 
 ## 6. Looking after this repository
 
-- `registry/index.md` and `registry/projects.json` are written by `route.mjs scan`; do not edit them by hand. Only `router.json` (where the projects are, which tools, custom checks) and `registry/notes.json` (descriptions and aliases; entries with `"draft": true` are AI drafts the user has not confirmed) are written by hand.
-- The block between the two markers is generated by the skill `rein-routing-projects`; after upgrading the skill the user invokes it to refresh. The user's own rules go below the markers, where the skill never writes.
+- `registry/index.md` and `registry/projects.json` are written by `route.mjs scan`; do not edit them by hand. Only `router.json` (where the projects are, custom checks) and `registry/notes.json` (descriptions and aliases; entries with `"draft": true` are AI drafts the user has not confirmed) are written by hand.
+- This block between the two markers and the files in `.router/` are generated by the skill `rein-routing-projects`; after upgrading the skill the user invokes it to refresh. The user's own rules go below the markers, where the skill never writes.
 <!-- rein-routing-projects:end -->

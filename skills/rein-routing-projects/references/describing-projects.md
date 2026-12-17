@@ -4,7 +4,7 @@ The one-sentence description in the index decides whether "the little tool that 
 project. Folder names rarely say what a project is for, so every project gets a sentence, drafted by the agent and
 corrected by the user.
 
-`route.mjs` below is the command written at the top of the router repository's `AGENTS.md`.
+`route.mjs` below is `node .router/route.mjs`, run in the router repository.
 
 1. `route.mjs evidence` prints, for up to 20 projects without a description, the start of the README, the rule file,
    package or Maven metadata, the start of the file it runs from, the top-level files, the remote and the last commit

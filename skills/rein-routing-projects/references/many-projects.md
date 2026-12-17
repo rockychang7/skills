@@ -4,19 +4,19 @@ Read this when the router repository's rules (section 2) decided that a request 
 named more than one, or the change alters the outward-facing part of something other projects really use.
 
 The shape is the one batch-change tools use (preview first, the same branch name everywhere, track to the end), cut
-down to one person: a Markdown change list and git branches. Each write still happens in one project at a time.
+down to one person: one Markdown change list and git branches. Each change still happens in one project at a time.
 
-`route.mjs` below is the command written at the top of the router repository's `AGENTS.md`.
+`route.mjs` below is `node .router/route.mjs`, run in the router repository.
 
 ## Done when
 
 - A change list exists and the user approved it.
 - Every row on it is verified, or says why the run stopped.
 - Nothing was pushed, merged or released without the user's yes.
-- The list and its progress sit in the router repository, in `docs/process/work/<YYYY-MM-DD>-<short-name>/`
-  (`plan.md`, and `test.md` for verification results), committed there, so a new session can pick the work up.
-  The short name is lowercase English words joined by hyphens (`rename-format-day`). If the tool cannot commit
-  (some cannot write to `.git`), do not work around it: tell the user and give them the commit command.
+- The list and its progress are in one file in the router repository, `docs/process/work/<YYYY-MM-DD>-<short-name>/plan.md`,
+  so a new session can pick the work up. The short name is lowercase English words joined by hyphens
+  (`rename-format-day`). Whether the file is committed, and where it goes once finished, follows this repository's
+  own rules for documents; with no such rule, leave it where it is, uncommitted.
 
 ## 1. Find who is affected (read only)
 
@@ -36,8 +36,12 @@ down to one person: a Markdown change list and git branches. Each write still ha
 
 Write `plan.md`, starting with front matter `status: active`, then this table:
 
-| Order | Project | What changes | How to verify | How to enter (here / inside) | Status |
+| Order | Project | What changes | How to verify | Status | Result |
 | --- | --- | --- | --- | --- | --- |
+
+Status is one of: to do, verified, failed. Result is filled in as you go: the branch, the commit and what the check
+showed; or, for a failed row, where it got stuck. A project the index marks as carrying its own configuration says so
+in its row.
 
 Order the rows like this:
 
@@ -50,22 +54,22 @@ Order the rows like this:
 Also write down: the branch name used in every project, `route/<YYYY-MM-DD>-<short-name>`; how to undo each project;
 which later steps need another yes (push, merge, release).
 
-Commit `plan.md` in the router repository. **Stop here and wait for the user's yes.**
+**Stop here and wait for the user's yes.**
 
 ## 3. One project at a time
 
-For each row, in order:
+For each row, in order, go to the project (how is your choice; a project carrying its own configuration as section 3
+of the router rules says), then:
 
-1. `git status` in the project. Uncommitted changes: stop and ask. If the user wants them left alone, work in a
-   separate `git worktree`.
+1. `git status`. Uncommitted changes: stop and ask. If the user wants them left alone, work in a separate
+   `git worktree`.
 2. Create the branch `route/<YYYY-MM-DD>-<short-name>` from the default branch.
-3. Enter it as its row says. Here: read its rule file and proxy rules, then edit. Inside: as section 3 of the router
-   rules says; a background session gets a brief that includes this row and its proxy rules.
-4. Run the row's verification and record the result in `test.md`.
-5. Passed: commit locally in the project; fill in the branch, commit and result; set the row to "verified"; commit
-   `plan.md` in the router repository.
-6. Failed: set the row to "failed" with where it got stuck, and **stop the whole run**. Do not go on to the next row.
+3. Read its rule file, make the row's change by its rules, run the row's verification.
+4. Passed: commit locally in the project; set the row to "verified" and fill in its result.
+5. Failed: set the row to "failed" with where it got stuck, and **stop the whole run**. Do not go on to the next row.
    Projects already done stay on their branches, untouched.
+6. Cannot do a step in that project (cannot get there, cannot write or commit): set the row to "failed" with why, and
+   stop the same way; tell the user, do not work around it.
 
 ## 4. Wrap up, then stop again
 
@@ -75,8 +79,7 @@ verification results, the users out of reach.
 Then ask once which of them to push, merge or release, and do only what the user says yes to. If a project's own rules
 name a special command for pushing or releasing, use it; do not go around it.
 
-Afterwards set `plan.md` to `status: done`, keep what is worth keeping (a decision, a lesson), and move the whole
-folder to `docs/process/work/archive/`.
+Afterwards set `plan.md` to `status: done`.
 
 ## Undoing
 

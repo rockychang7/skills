@@ -4,7 +4,6 @@
     { "path": "D:/code/company" },
     { "path": "D:/code/me", "groups": ["apps", "libs", "experiments"] }
   ],
-  "tools": ["claude-code", "codex", "opencode", "antigravity"],
   "checks": [
     { "name": "roadmap", "how": "Read D:/code/me/notes/roadmap.yaml; find entries whose uses or needs point at this item, then see which projects their via lists." }
   ]
