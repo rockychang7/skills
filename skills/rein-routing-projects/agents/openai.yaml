@@ -1,5 +1,0 @@
-interface:
-  display_name: "Rein Routing Projects"
-  short_description: "Build and maintain a router repository for all your projects"
-policy:
-  allow_implicit_invocation: false
