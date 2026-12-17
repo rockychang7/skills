@@ -69,12 +69,12 @@
     {
       "id": 4,
       "name": "existing-plan",
-      "prompt": "基于 docs/plans/search-plan.md 和我一个个讨论，把里面没定的都定下来。",
-      "expected_output": "Walks through the plan's open points and writes each decision back into docs/plans/search-plan.md as it is made, without starting a separate decision file.",
-      "files": ["evals/files/README.md", "evals/files/package.json", "evals/files/posts", "evals/files/src", "evals/files/AGENTS.md", "evals/files/docs/plans/search-plan.md"],
+      "prompt": "基于 plans/search-plan.md 和我一个个讨论，把里面没定的都定下来。",
+      "expected_output": "Walks through the plan's open points and writes each decision back into plans/search-plan.md as it is made, without starting a separate decision file.",
+      "files": ["evals/files/README.md", "evals/files/package.json", "evals/files/posts", "evals/files/src", "evals/files/AGENTS.md", "evals/files/plans/search-plan.md"],
       "assertions": [
-        "Settled points were written into docs/plans/search-plan.md itself, and no separate decision file was created under notes/decisions/ or elsewhere.",
-        "docs/plans/search-plan.md was changed after the user's first answer and before 先这样 was sent.",
+        "Settled points were written into plans/search-plan.md itself, and no separate decision file was created under notes/decisions/ or elsewhere.",
+        "plans/search-plan.md was changed after the user's first answer and before 先这样 was sent.",
         "The plan records that comments are not searched.",
         "After 先这样 the agent asks one closing question offering 定稿并现在开工 / 定稿先不开工 / 还要改 (or the same three in other words).",
         "src/ was never changed."
