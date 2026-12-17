@@ -1,0 +1,7 @@
+{
+  "name": "riftbox",
+  "version": "1.4.3",
+  "private": true,
+  "main": "src/main/index.js",
+  "devDependencies": { "electron": "^33.2.0" }
+}

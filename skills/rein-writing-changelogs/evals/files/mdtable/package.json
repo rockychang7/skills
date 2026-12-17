@@ -1,0 +1,9 @@
+{
+  "name": "mdtable",
+  "version": "1.3.0",
+  "description": "Turn CSV into a Markdown table",
+  "bin": { "mdtable": "src/cli.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "csv-parse": "^6.0.0" },
+  "license": "MIT"
+}
