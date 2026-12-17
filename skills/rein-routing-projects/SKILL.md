@@ -6,7 +6,7 @@ license: MIT
 compatibility: "Requires Node.js 18+ (no dependencies). The generated rules are a plain AGENTS.md, for any coding agent that reads one."
 metadata:
   author: rockychang7
-  version: "0.2.0"
+  version: "0.2.1"
 ---
 
 # Routing Projects
