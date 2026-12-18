@@ -1,0 +1,7 @@
+{
+  "name": "notedeck",
+  "version": "0.6.2",
+  "bin": { "deck": "src/cli.js" },
+  "dependencies": { "marked": "^14.1.0" },
+  "license": "MIT"
+}

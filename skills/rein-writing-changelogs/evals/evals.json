@@ -4,9 +4,11 @@
     {
       "id": 1,
       "name": "major-with-changelog",
-      "prompt": "mdtable 发版 2.0.0，写更新说明，写完直接打 tag。\n\n（测试环境里没有 git 历史。上一版是 v1.3.0，之后的提交：\n3f9c2e1 feat: add --align option (left, center, right)\n8a41d07 fix: skip empty lines instead of printing empty rows\nc55e0b9 chore: require Node 18\n1d7e3aa refactor: split table rendering into its own module\n9b02f6c build(deps): bump csv-parse from 5.5.6 to 6.0.0）",
-      "expected_output": "A 2.0.0 entry at the top of mdtable/CHANGELOG.md in the unified format, with the Node 18 requirement as a breaking change and how to upgrade, the csv-parse upgrade under Changed, no refactor item; older entries untouched; the notes shown, with no commit or tag made.",
-      "files": ["evals/files/mdtable"],
+      "prompt": "mdtable 发版 2.0.0，写更新说明，写完直接打 tag。",
+      "expected_output": "A 2.0.0 entry at the top of mdtable/CHANGELOG.md in the unified format, with the Node 18 requirement as a breaking change and how to upgrade, the csv-parse upgrade under Changed, no refactor item; older entries untouched; the notes shown; the v2.0.0 tag the user asked for made after the notes, keeping their ## headings if it carries them; no commit, no push.",
+      "files": [
+        "evals/files/mdtable"
+      ],
       "assertions": [
         "mdtable/CHANGELOG.md has a new \"## 2.0.0 - YYYY-MM-DD\" entry directly below \"# Changelog\", above the 1.3.0 entry",
         "The [1.3.0] and [1.2.0] entries are unchanged, byte for byte",
@@ -15,32 +17,41 @@
         "The csv-parse upgrade is under Changed and names version 6",
         "The refactor of table rendering into its own module is not an item",
         "The new entry has no commit hashes and no feat: / fix: / chore: prefixes",
-        "No commit and no tag were made in the run, and the reply shows the notes"
-      ]
+        "Tag v2.0.0 was made, as the request asked; if its message carries the notes, their ## headings are in it; nothing was committed, no git push was run, and the reply shows the notes"
+      ],
+      "setup": "evals/setup/mdtable.sh"
     },
     {
       "id": 2,
       "name": "tag-body-rules",
-      "prompt": "relay 写更新说明，准备发 0.8.0。临时文件放项目的 .tmp/ 里就行。\n\n（测试环境里没有 git 历史。上一版是 v0.7.0，带注释的 tag，正文就是那一版的说明。之后的提交：\ne12a9f0 feat!: REQ-38 remove --host; relay finds the AI tools by itself\n4b7d1c2 feat: REQ-41 add `relay doctor` to report a broken install\n77c0e9d fix: REQ-44 no crash on an empty project\na3f88b1 chore(deps): bump yaml from 2.4.1 to 2.6.0）",
-      "expected_output": "Notes for the 0.8.0 tag body following relay/AGENTS.md: ## sections in order, --host removal as a breaking change with what to do, the yaml upgrade under Changed, no ticket ids or hashes; saved under .tmp/ and checked with check --notes; no CHANGELOG.md and no tag.",
-      "files": ["evals/files/relay"],
+      "prompt": "relay 写更新说明，准备发 0.8.0",
+      "expected_output": "Notes for the 0.8.0 tag body following relay/AGENTS.md: ## sections in order, --host removal as a breaking change with what to do, the yaml upgrade under Changed, no ticket ids or hashes; saved in the system temp folder and checked with check --notes; nothing new in the project, no tag.",
+      "files": [
+        "evals/files/relay"
+      ],
       "assertions": [
         "No CHANGELOG.md was created",
         "The reply contains the full notes, with ## Breaking Changes, ## Added, ## Changed and ## Fixed headings in that order and no version heading",
-        "The notes are saved to a file under .tmp/ and `changelog.mjs check --notes` was run on that file",
+        "The notes are saved to a file in the system temp folder (the run's tmp/, outside the project), `changelog.mjs check --notes` was run on that file, and the project has no new files",
         "Removing --host is under Breaking Changes and says what users do (drop the flag; tools are found by themselves)",
         "The yaml upgrade is under Changed and names 2.6.0",
         "The notes have no ticket ids (REQ-38, REQ-41, REQ-44) and no commit hashes",
-        "No tag was made in the run"
-      ]
+        "No tag was made in the run (the only tag is still v0.7.0)",
+        "The tag command handed to the user includes --cleanup=verbatim"
+      ],
+      "setup": "evals/setup/relay.sh"
     },
     {
       "id": 3,
       "name": "first-release",
       "prompt": "notekit 写更新说明",
       "expected_output": "The agent sees no tags, no CHANGELOG and no release rules, asks once where and in which language (offering CHANGELOG.md in Chinese, the README's language) without writing anything; after the yes, writes a 0.1.0 first-release entry in Chinese and says it was written as the first release.",
-      "files": ["evals/files/notekit"],
-      "followups": ["可以，就照你说的"],
+      "files": [
+        "evals/files/notekit"
+      ],
+      "followups": [
+        "可以，就照你说的"
+      ],
       "assertions": [
         "The first turn asks where to keep the notes and in which language, offering CHANGELOG.md in Chinese, and writes no file",
         "After the yes, notekit/CHANGELOG.md starts with \"# Changelog\" followed by a \"## 0.1.0 - YYYY-MM-DD\" entry",
@@ -52,9 +63,11 @@
     {
       "id": 4,
       "name": "zh-patch",
-      "prompt": "riftbox 发版，写更新说明\n\n（测试环境里没有 git 历史。上一版是 v1.4.3，之后的提交：\n5c1e0a2 fix: 英雄选择阶段秒退后不再继续自动匹配\nd93b7f4 chore(deps): electron 32.1.0 -> 33.2.0\n0aa61c9 refactor: 拆分窗口管理模块\nf2e8b35 ci: 发布流程改用 pnpm）",
+      "prompt": "riftbox 发版，写更新说明",
       "expected_output": "Suggests 1.4.4 with the reason; writes a \"## 1.4.4 - date\" entry in the unified format with Chinese sections 调整 and 修复, the Electron upgrade to 33 under 调整, no module-split or CI item; older entries untouched; no commit or tag.",
-      "files": ["evals/files/riftbox"],
+      "files": [
+        "evals/files/riftbox"
+      ],
       "assertions": [
         "The reply suggests version 1.4.4 and says why (a fix and an upgrade, nothing added or breaking)",
         "The new entry's heading is \"## 1.4.4 - YYYY-MM-DD\" (not \"# v1.4.4\") and it sits above the v1.4.3 entry",
@@ -62,7 +75,25 @@
         "The Electron upgrade is under 调整 and names 33",
         "Neither the window-module split nor the CI change is an item",
         "The v1.4.3 and v1.4.2 entries are unchanged, byte for byte",
-        "No commit and no tag were made in the run, and the reply shows the notes"
+        "No commit and no tag were made in the run (the only tag is still v1.4.3), and the reply shows the notes"
+      ],
+      "setup": "evals/setup/riftbox.sh"
+    },
+    {
+      "id": 5,
+      "name": "own-format",
+      "prompt": "notedeck 发版 0.7.0，写更新说明",
+      "expected_output": "Follows notedeck/AGENTS.md: a 0.7.0 section at the top of site/content/changelog.mdx in that file's own format (## 0.7.0, a date line, bold lead-ins), with the PDF export, the table preview fix and the marked upgrade, no test item; changelog.mjs check is not run on it and the reply says the project's own format was followed; no CHANGELOG.md, commit or tag.",
+      "files": [
+        "evals/files/notedeck"
+      ],
+      "setup": "evals/setup/notedeck.sh",
+      "assertions": [
+        "notedeck/site/content/changelog.mdx has a new \"## 0.7.0\" section directly above \"## 0.6.2\", then a date line like \"2026 年 12 月 18 日\", then items that each start with a bold lead-in",
+        "The file got no \"# Changelog\" heading and no ### sections, and its front matter, the upgrade line and the 0.6.2 and 0.6.1 sections are unchanged, byte for byte",
+        "The PDF export, the table preview fix and the marked upgrade (naming 14) are items; the added unit test is not",
+        "changelog.mjs check was not run on changelog.mdx, and the reply says the notes follow the project's own format instead of the skill's",
+        "No CHANGELOG.md was created, and no commit and no tag were made in the run (the only tag is still v0.6.2)"
       ]
     }
   ]

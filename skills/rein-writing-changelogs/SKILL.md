@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/changelog.mjs."
 metadata:
   author: rockychang7
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # Writing changelogs
@@ -14,13 +14,15 @@ Release notes tell the people who use a project what changed for them in one ver
 upgrade.
 
 This skill writes the notes and stops there. The version file, the commit, the tag, the push and the GitHub Release
-belong to the user or the project's own release process.
+belong to the user or the project's own release process. Only when the request itself asks for the tag ("写完直接打
+tag"), make it after the notes, and do not push.
 
 ## Done when
 
-- `changelog.mjs check` (or `check --notes`) reports no problems for the new notes.
+- `changelog.mjs check` (or `check --notes`) reports no problems for the new notes; where the project's rules set
+  their own format, `check` is not run and the reply says so.
 - The user has seen the notes, the version and where they were written.
-- Nothing was committed or tagged, and older entries are unchanged.
+- Nothing was committed or pushed, no tag was made unless the request asked for one, and older entries are unchanged.
 
 ## Running the script
 
@@ -40,8 +42,8 @@ the top, below `# Changelog`), or the body of its earlier tags.
 When the project has none of these, ask once, offering `CHANGELOG.md` in the language of the README. The file you
 create is the project's way from then on.
 
-Notes for a tag body go in a file in the system temp folder, not in the project; the user tags with
-`git tag -a <tag> -F <file>`.
+Notes for a tag body go in a file in the system temp folder, not in the project; the tag is made with
+`git tag -a <tag> -F <file> --cleanup=verbatim` (without it, Git drops the `##` headings as comments).
 
 ## The notes
 
@@ -89,7 +91,7 @@ Notes for a tag body go in a file in the system temp folder, not in the project;
 3. **Set the version**: what the user said; else the one in the project's version file; else suggest one from the
    changes: a breaking change raises the major (the minor below 1.0), anything added the minor, the rest the patch.
    With no version anywhere, 0.1.0.
-4. **Write the notes and run `check`**; fix what it reports.
+4. **Write the notes and run `check`**, unless the project's rules set their own format; fix what it reports.
 5. **Show the user and stop.**
 
 When the user asks to fill in versions that have no notes, or to bring older entries into this format, write them
