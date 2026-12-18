@@ -1,10 +1,10 @@
 ---
 name: rein-grilling-me
-description: "Grills the user with questions until every fuzzy point in a plan, design or idea is settled and agreed, and keeps the decisions in the plan. Use when the user asks to settle something by questions and answers (\"通过问答形式和我确认\", \"一个个讨论\", \"先和我确认方案\", \"拷问计划\"), whether starting from a vague idea or walking through an existing plan, design or research item by item. Not for a single quick question, finding out why something broke (a bug, an error), analyzing someone else's requirement document (rein-analyzing-requirements), writing a skill (rein-writing-skills), or when the user said to just get on with it (\"直接做完，中途别问我\") or nobody is there to answer."
+description: "Grills the user with questions until every fuzzy point in a plan, design or idea is settled and agreed, and keeps the decisions in the plan. Use when the user asks to settle something by questions and answers (\"通过问答形式和我确认\", \"一个个讨论\", \"先和我确认方案\", \"拷问计划\"), whether starting from a vague idea or walking through an existing plan, design or research item by item. Not for a single quick question, finding out why something broke (a bug, an error), analyzing someone else's requirement document, writing a skill (rein-writing-skills), or when the user said to just get on with it (\"直接做完，中途别问我\") or nobody is there to answer."
 license: MIT
 metadata:
   author: rockychang7
-  version: "0.2.0"
+  version: "0.2.1"
 ---
 
 # Grilling
@@ -19,7 +19,8 @@ language, use that one, the labels below included.
 
 - Every question that came up was settled by the user, or they said to leave it open.
 - Each decision is in the plan, written when it was made.
-- The user picked one of 定稿并现在开工 / 定稿先不开工 / 还要改, and nothing was built before they said to start.
+- The user picked one of 定稿并现在开工 / 定稿先不开工 / 还要改, or said to start before the close ("直接开工吧");
+  nothing was built before they said to start.
 
 ## Steps
 
