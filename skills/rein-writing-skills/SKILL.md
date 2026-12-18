@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/skill.mjs; its run and triggers commands also need Claude Code or Codex."
 metadata:
   author: rockychang7
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Writing skills

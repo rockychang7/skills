@@ -65,7 +65,8 @@ dollar a run. Rough times per run: Claude Code under a minute, Codex one to four
   `evals/setup/`, run in the project after the files are copied in; its commits are made as skill-test. When it
   runs `git init` itself, the project is left as it made it: commit everything the agent should start with.
 - `followups`: when the skill stops to ask (shows a design, waits for a yes), what the user answers, one per turn.
-  Each is sent when the previous turn ends, whatever the agent said.
+  Each is sent when the previous turn ends, whatever the agent said, so answer by content, not by question number.
+  Test sessions have no option box (`AskUserQuestion`): a skill that asks with one is tested in its text form.
 
 Three to five cases to start:
 
@@ -80,7 +81,9 @@ Three to five cases to start:
   Never "the output is good".
 - Not so literal that a right answer in other words fails.
 - Pair every "did not do X" with a "did Y": a run that did nothing passes every "did not".
-- Grade from the tool calls in `trace.jsonl` and the files in `outputs/`, never from what the reply says was done.
+- Grade from what the run did, never from what the reply says was done. `skill.mjs show <run or iteration folder>`
+  prints it: each turn's tool calls, the calls the test blocked and the reply; the files changed in `outputs/`, the
+  commits and tags made in the run, and the files left in its temp folder.
 - An assertion both sides pass shows nothing; drop it. One both sides fail: the assertion or the task is wrong.
 
 ## Running cases
@@ -89,6 +92,7 @@ Three to five cases to start:
 skill.mjs run --skill <skill folder>
 skill.mjs run <evals.json> --without
 skill.mjs run <evals.json> --skill <copy of the old version> --side old_skill
+skill.mjs show <workspace>/iteration-<n>
 skill.mjs benchmark <workspace>/iteration-<n>
 ```
 
@@ -96,7 +100,8 @@ skill.mjs benchmark <workspace>/iteration-<n>
   `<workspace>/iteration-<n>/eval-<name>/<side>/outputs/`. The workspace defaults to the system temp folder, so a
   repository of skills gets no run folders. A side goes into the latest iteration unless it is already there; then a
   new one starts.
-- `--agent claude` (default) or `--agent codex`. Give every side the same agent and `--model`.
+- `--agent claude` (default) or `--agent codex`. Give every side the same agent and `--model`. Run one Codex command
+  at a time: on Windows, seven Codex sessions at once failed with sandbox error 1326.
 
   | | Claude Code | Codex |
   | --- | --- | --- |

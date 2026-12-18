@@ -20,6 +20,7 @@ const HELP = {
 Commands:
   check <skill folder>...      Check structure and wording. Free; changes nothing.
   run [evals.json]             Run test cases in throwaway projects with Claude Code or Codex. Costs money.
+  show <run folder>...         Print what each run did, to grade from. Free.
   benchmark <iteration folder> Sum up the graded runs of one iteration into benchmark.json. Free.
   triggers <queries.json>      Say each query in fresh sessions and report whether the skill loaded. Costs money.
 
@@ -76,6 +77,14 @@ starting more sessions; TEMP, TMP and TMPDIR point to <run folder>/tmp, which it
 throwaway HOME, so none of your skills, AGENTS.md, MCP servers or memories; the workspace-write sandbox keeps
 writes inside the project. The skill is installed in that CODEX_HOME's skills/, as a user-level skill.
 Example: node skill.mjs run --skill skills/my-skill && node skill.mjs run skills/my-skill/evals/evals.json --without`,
+
+  show: `Usage: node skill.mjs show <run or iteration folder>...
+
+Prints what every run under the folders did, to grade from instead of what the reply says: per turn what the
+user said, each tool call (shell commands, files written or edited, skills read), calls the test blocked and the
+agent's reply (cut at 2000 characters; transcript.md has it whole); then the files changed in outputs/, the
+commits and tags made in the run, and the files the agent left in the run's temp folder. Free.
+Example: node skill.mjs show %TEMP%/skill-runs/my-skill-workspace/iteration-1/eval-rules-listed`,
 
   benchmark: `Usage: node skill.mjs benchmark <iteration folder>
 
@@ -992,6 +1001,12 @@ async function runEval(e, folder, ctx) {
   const root = canonical(folder);
   const project = join(root, "outputs");
   newProject(project, evalCopies(e, base, project), e.setup ? resolve(base, e.setup) : null);
+  // Where the project started, so that `show` can tell the commits and tags the run made.
+  const start = { head: null, tags: [] };
+  try {
+    start.head = git(project, "rev-parse", "HEAD").trim();
+    start.tags = git(project, "tag").split("\n").filter(Boolean);
+  } catch { /* a setup that left no repository at the top */ }
   let name = null;
   let skillHome = null;
   if (a.skill && agent === "claude") {
@@ -1019,7 +1034,7 @@ async function runEval(e, folder, ctx) {
     cost: agent === "claude" ? +turns.reduce((n, t) => n + t.cost, 0).toFixed(4) : null, tokens, seconds: Math.round(ms / 1000),
     failed: turns.some((t) => t.error) || turns.length < said.length,
     skillsLoaded: calledByName(said, init.slash_commands, loadedSkills(calls)), tools: calls.map((x) => x.name),
-    blocked: blockedCount(events), changed, turns: turns.map(({ reply, ...rest }) => rest), path: root,
+    blocked: blockedCount(events), changed, start, turns: turns.map(({ reply, ...rest }) => rest), path: root,
   };
   writeFileSync(join(root, "run.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
   writeFileSync(join(root, "timing.json"), JSON.stringify({ total_tokens: tokens, duration_ms: ms }, null, 2) + "\n", "utf8");
@@ -1085,8 +1100,92 @@ async function cmdRun(argv) {
       bad ? `  ${bad.timedOut ? "timed out" : "error"}: ${(bad.errorText || "no result").toString().trim().slice(0, 300)}` : null,
     ].filter(Boolean).join("\n"));
   });
-  console.log(`\nGrade each run: in its grading.json, set passed and evidence for every assertion, from trace.jsonl and outputs/,\nnot from what the reply says. Then: node skill.mjs benchmark ${iterDir}`);
+  console.log(`\nGrade each run: node skill.mjs show ${iterDir} prints what each run did. In each grading.json, set passed and\nevidence for every assertion from that, not from what the reply says. Then: node skill.mjs benchmark ${iterDir}`);
   return failed ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- show
+
+const SHOW_REPLY = 2000;
+
+// Every run folder (one with run.json and trace.jsonl) at or below `dir`.
+function runFolders(dir) {
+  if (existsSync(join(dir, "run.json")) && existsSync(join(dir, "trace.jsonl"))) return [dir];
+  return subdirs(dir).flatMap((n) => runFolders(join(dir, n)));
+}
+
+function callLine({ name, input }) {
+  const v = input.command ?? input.file_path ?? input.notebook_path ?? input.skill ?? input.pattern ?? input.query
+    ?? (Array.isArray(input.changes) ? input.changes.map((c) => `${c.kind || "change"} ${c.path}`).join(", ") : JSON.stringify(input));
+  return `  ${name}: ${String(v).replace(/\s+/g, " ").slice(0, 300)}`;
+}
+
+function showRun(dir) {
+  const out = [];
+  const say = (s) => out.push(s);
+  const run = readJsonFile(join(dir, "run.json")) || {};
+  const agent = run.agent || "claude";
+  say(`== ${dir}`);
+  say(`${agent} · ${run.model || "?"} · skills loaded: ${(run.skillsLoaded || []).join(", ") || "none"}`);
+  let turn = null;
+  const flush = () => {
+    if (!turn) return;
+    const reply = turnResult(agent, { events: turn, timedOut: false, stderr: "" }).reply.trim();
+    const cut = reply.length > SHOW_REPLY ? reply.slice(0, SHOW_REPLY) + "\n(cut; transcript.md has it whole)" : reply;
+    say("  the agent:" + (cut ? "\n" + cut.split("\n").map((l) => "    " + l).join("\n") : " (no reply)"));
+  };
+  for (const e of readEvents(join(dir, "trace.jsonl"))) {
+    if (e.type === "runner" && e.turn) {
+      flush();
+      turn = [];
+      say(`-- turn ${e.turn}, the user: ${String(e.said).replace(/\s+/g, " ").slice(0, 300)}`);
+      continue;
+    }
+    if (!turn) continue;
+    turn.push(e);
+    for (const c of toolCalls([e])) say(callLine(c));
+    if (e.type !== "user") continue;
+    for (const b of e.message?.content || []) {
+      if (b?.type !== "tool_result") continue;
+      const c = typeof b.content === "string" ? b.content : JSON.stringify(b.content || "");
+      const k = c.indexOf(BLOCKED);
+      if (k >= 0) say(`    blocked: ${c.slice(k + BLOCKED.length + 2).split(/\\n|\n/)[0].slice(0, 200)}`);
+    }
+  }
+  flush();
+  const project = join(dir, "outputs");
+  const g = (...args) => { try { return git(project, ...args); } catch { return null; } };
+  const status = g("status", "--porcelain", "-uall");
+  say("files changed in outputs/: " + (status === null ? "(not a git repository)"
+    : status.trim() ? "\n" + status.trimEnd().split("\n").map((l) => "  " + l).join("\n") : "none"));
+  if (run.start?.head) say(`commits made in the run: ${(g("rev-list", "--count", `${run.start.head}..HEAD`) ?? "?").trim()}`);
+  const tags = g("tag");
+  if (tags !== null) {
+    const now = tags.split("\n").filter(Boolean);
+    say(run.start ? `tags made in the run: ${now.filter((t) => !run.start.tags.includes(t)).join(", ") || "none"}`
+      : `tags (no record of the start): ${now.join(", ") || "none"}`);
+  }
+  const tmp = join(dir, "tmp");
+  if (existsSync(tmp)) {
+    // Claude Code keeps its own files under tmp/claude/; the agent's scratchpad there counts as the agent's.
+    const left = walk(tmp).map((f) => relative(tmp, f).replace(/\\/g, "/")).filter((f) => !f.startsWith("claude/") || f.includes("/scratchpad/"));
+    say(`files the agent left in tmp/: ${left.join(", ") || "none"}`);
+  }
+  return out.join("\n");
+}
+
+function cmdShow(argv) {
+  const a = parseArgs(argv, [], []);
+  if (a.help) return console.log(HELP.show), 0;
+  if (!a._.length) throw new UsageError("Name at least one run or iteration folder.");
+  const dirs = [];
+  for (const d of a._) {
+    if (!existsSync(d)) throw new UsageError(`${d} does not exist.`);
+    dirs.push(...runFolders(resolve(d)));
+  }
+  if (!dirs.length) throw new UsageError(`No runs under ${a._.join(", ")}. Name a folder that \`run\` wrote.`);
+  console.log(dirs.map(showRun).join("\n\n"));
+  return 0;
 }
 
 // ---------------------------------------------------------------- benchmark
@@ -1322,6 +1421,7 @@ async function main(argv) {
     }
     if (command === "check") return cmdCheck(rest);
     if (command === "run") return await cmdRun(rest);
+    if (command === "show") return cmdShow(rest);
     if (command === "benchmark") return cmdBenchmark(rest);
     if (command === "triggers") return await cmdTriggers(rest);
     if (command === "guard") return await cmdGuard(rest);
