@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node.js 18+ (no dependencies) to run scripts/skill.mjs; its run and triggers commands also need Claude Code or Codex."
 metadata:
   author: rockychang7
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Writing skills
@@ -23,7 +23,8 @@ not "Use when". This skill being in English is no reason to write in English.
 - `skill.mjs check <skill folder>` reports no error, and every warning is fixed or the user knows why it stays.
 - Every rule in the skill traces to the user's material or answers. Nothing is in the files that the user did not see
   in the design or say yes to afterwards: something written in first and then offered for deletion does not count.
-- The user saw the design (a new skill) or the before and after (a change) before any file was written.
+- The user saw the design (a new skill) or the before and after (a change) before SKILL.md, a reference, a template
+  or a script was written.
 - A change answers one failure the user described, and the skill grew only by what that failure needs.
 - The reply says what [Output](#output) lists.
 
@@ -41,9 +42,10 @@ not "Use when". This skill being in English is no reason to write in English.
 | A way of working to save, with material: rules, corrections, a result they liked, the steps | [New skill](#new-skill) |
 | "Write me a skill for X" with no material ("按我的习惯来"), or for a task the user has not done yet | Ask whether they have done this task, and where they corrected the agent or kept saying the same thing. If not, say a skill is not worth writing yet: do the task first. Do not fill the gaps with common practice |
 | A skill does not trigger, does the wrong thing, or the user keeps correcting it | [Change a skill](#change-a-skill) |
+| An existing skill to redo from scratch, its positioning settled with the user first (often by Q&A) | [New skill](#new-skill), with those answers as the material; say this is the path. Copy the old version to a temporary folder first: a test compares with it as well as with no skill |
 | "Make it better / more complete / more professional", with no failure named | Ask for one time it went wrong. Offer a review instead: `check` plus a read against `references/writing.md`, reported, nothing changed |
 | "Check / review this skill" | The review above |
-| "Test this skill": does it trigger, does it help | Read `references/testing.md`; say which cases and roughly what they cost; run after a yes |
+| "Test this skill": does it trigger, does it help | Read `references/testing.md`; say which cases, roughly what they cost and how long they take; run after a yes |
 | A rule that must hold every time ("每次提交前都要…") | Not this skill. Say a skill cannot promise it (the agent may not load it) and a hook can |
 
 ## New skill
@@ -87,10 +89,10 @@ not "Use when". This skill being in English is no reason to write in English.
 
 ## When to stop and ask
 
-- Before writing or changing any file: show the design, or the before and after.
+- Before writing or changing SKILL.md, a reference, a template or a script: show the design, or the before and after.
 - Before adding a rule, section or example the user did not give.
 - Before writing outside the project, or changing another skill.
-- Before anything that costs money: `run`, `triggers`.
+- Before anything that costs money (`run`, `triggers`), together with the cases it runs.
 
 ## Pitfalls
 

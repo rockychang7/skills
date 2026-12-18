@@ -34,7 +34,7 @@ names the file, the line and what to do.
   errors    the --- block does not parse; name missing, malformed, over 64 characters or not the folder's
             name; description missing or over 1024 characters; compatibility over 500 characters; a path
             in SKILL.md that does not exist; evals.json that does not parse, an eval with no id, prompt or
-            expected_output, or a file it lists that does not exist.
+            expected_output, or a file or setup script it lists that does not exist.
   warnings  the description never says when to use the skill or what it is not for; no section for
             done-when, stop-and-ask or output (40 body lines and up); shouted words (MUST, NEVER, 务必,
             必须, 禁止...); fields only Claude Code reads; references that SKILL.md never points to, that
@@ -49,10 +49,12 @@ Example: node skill.mjs check skills/writing-release-notes`,
 Runs each eval in a new session, in a throwaway git project. evals.json (default: <skill>/evals/evals.json):
   {"skill_name": "my-skill", "evals": [{"id": 1, "name": "short-slug", "prompt": "what the user says",
     "expected_output": "what a good result looks like", "files": ["evals/files/..."],
-    "assertions": ["one checkable statement"], "followups": ["what the user says next"],
-    "max_turns": 30, "timeout_seconds": 900}]}
-name, followups, max_turns and timeout_seconds are this script's additions. files start from the folder
-holding evals/ and land in the project at their path below evals/files/. Each run costs money.
+    "setup": "evals/setup/....sh", "assertions": ["one checkable statement"],
+    "followups": ["what the user says next"], "max_turns": 30, "timeout_seconds": 900}]}
+name, setup, followups, max_turns and timeout_seconds are this script's additions. files and setup start
+from the folder holding evals/; files land in the project at their path below evals/files/. setup is a .sh
+(Git Bash) or .mjs script run in the project after the files are copied in, committing as skill-test: git
+history, tags. When it makes the project's .git itself, the project is not committed again. Each run costs money.
 
   --skill <folder>       the skill to test                       side: with_skill
   --without              no skill: the baseline                  side: without_skill
@@ -70,7 +72,7 @@ grading.json (the assertions, to mark passed true or false with evidence), trace
 run.json. Then grade, and run benchmark on the iteration folder.
 Claude Code: sees none of your skills, plugins, settings or MCP servers; your CLAUDE.md is still read. A hook
 blocks writing outside the run folder, shell commands naming your home folder or a path outside it, and
-starting more sessions. Codex: a throwaway CODEX_HOME holding only your model and provider settings, and a
+starting more sessions; TEMP, TMP and TMPDIR point to <run folder>/tmp, which it may write. Codex: a throwaway CODEX_HOME holding only your model and provider settings, and a
 throwaway HOME, so none of your skills, AGENTS.md, MCP servers or memories; the workspace-write sandbox keeps
 writes inside the project. The skill is installed in that CODEX_HOME's skills/, as a user-level skill.
 Example: node skill.mjs run --skill skills/my-skill && node skill.mjs run skills/my-skill/evals/evals.json --without`,
@@ -710,10 +712,39 @@ function git(cwd, ...args) {
   return r.stdout;
 }
 
+// Git Bash on Windows: never the WSL bash in System32 or the WindowsApps stub.
+function bashPath() {
+  if (!WIN) return "bash";
+  const given = process.env.CLAUDE_CODE_GIT_BASH_PATH;
+  if (given && existsSync(given)) return given;
+  for (const d of (process.env.PATH || "").split(";")) {
+    const p = d ? join(d, "bash.exe") : "";
+    if (p && existsSync(p) && !/[\\/](system32|windowsapps)[\\/]/i.test(p)) return p;
+  }
+  throw new Error("Git Bash not found for a .sh setup. Set CLAUDE_CODE_GIT_BASH_PATH to its bash.exe, or write the setup as .mjs.");
+}
+
+// An eval's setup script, run in the project after its files are copied in. Its commits and tags are made as
+// skill-test, not as the user.
+function runSetup(script, project) {
+  const env = {
+    ...sessionEnv(), GIT_CONFIG_COUNT: "3",
+    GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "skill-test",
+    GIT_CONFIG_KEY_1: "user.email", GIT_CONFIG_VALUE_1: "skill-test@example.invalid",
+    GIT_CONFIG_KEY_2: "core.autocrlf", GIT_CONFIG_VALUE_2: "false",
+  };
+  const cmd = /\.sh$/i.test(script) ? bashPath() : process.execPath;
+  const r = spawnSync(cmd, [script.replace(/\\/g, "/")], { cwd: project, env, encoding: "utf8", windowsHide: true, timeout: 120000 });
+  if (r.status !== 0) throw new Error(`setup ${script} failed: ${(r.stderr || r.error || "exit " + r.status).toString().trim().slice(-1000)}`);
+}
+
 // A git repository holding `copies` ([{ src, dest }]), committed, so that `git status` shows what the run changed.
-function newProject(project, copies = []) {
+// A setup script runs first; when it makes the project's .git itself, the project is left as it made it.
+function newProject(project, copies = [], setup = null) {
   mkdirSync(project, { recursive: true });
   for (const { src, dest } of copies) cpSync(src, dest, { recursive: true });
+  if (setup) runSetup(setup, project);
+  if (existsSync(join(project, ".git"))) return;
   git(project, "init", "-q");
   git(project, "add", "-A");
   git(project, "commit", "-q", "--allow-empty", "-m", "test case files");
@@ -830,6 +861,10 @@ async function session(agent, cmd, { root, project, said, maxTurns, timeout, too
     let env;
     if (agent === "claude") {
       env = sessionEnv();
+      // The guard blocks the real temp folder, so the session gets one inside the run folder.
+      const tmp = join(root, "tmp");
+      mkdirSync(tmp, { recursive: true });
+      env.TMP = env.TEMP = env.TMPDIR = tmp;
       args = [
         "-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "project,local",
         "--settings", settingsFor(root, sandbox !== "read-only"), "--strict-mcp-config",
@@ -915,6 +950,10 @@ function evalProblems(file) {
       if (!Array.isArray(e.files) || e.files.some((f) => typeof f !== "string" || !f.trim())) add("error", "eval.files", `${at}: files must be a list of paths.`);
       else for (const f of e.files) if (!existsSync(resolve(base, f))) add("error", "eval.files", `${at}: ${f} does not exist. Paths start from ${base}.`);
     }
+    if (e.setup !== undefined) {
+      if (typeof e.setup !== "string" || !/\.(sh|mjs|js|cjs)$/i.test(e.setup)) add("error", "eval.setup", `${at}: setup must be the path of a .sh or .mjs script.`);
+      else if (!existsSync(resolve(base, e.setup))) add("error", "eval.setup", `${at}: ${e.setup} does not exist. Paths start from ${base}.`);
+    }
     if (e.followups !== undefined && (!Array.isArray(e.followups) || e.followups.some((s) => typeof s !== "string" || !s.trim()))) add("error", "eval.followups", `${at}: followups must be a list of what the user says next, one per turn.`);
     for (const key of ["max_turns", "timeout_seconds"]) {
       if (e[key] !== undefined && !(Number.isInteger(e[key]) && e[key] > 0)) add("error", "eval." + key, `${at}: ${key} must be a whole number above 0.`);
@@ -952,7 +991,7 @@ async function runEval(e, folder, ctx) {
   mkdirSync(folder, { recursive: true });
   const root = canonical(folder);
   const project = join(root, "outputs");
-  newProject(project, evalCopies(e, base, project));
+  newProject(project, evalCopies(e, base, project), e.setup ? resolve(base, e.setup) : null);
   let name = null;
   let skillHome = null;
   if (a.skill && agent === "claude") {

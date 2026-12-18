@@ -1,7 +1,8 @@
 # Testing a skill
 
 How to show that a skill makes the agent do better, and that a change did not make it worse. Every test that runs
-an agent costs money: say what you will run and roughly what it costs, and run it after a yes. The files follow
+an agent costs money. Ask once: the cases (each prompt and what is checked), roughly what they cost and how long they
+take. After a yes, write the case files, run, grade, and come back with the results. The files follow
 agentskills.io (`evals/evals.json`, `grading.json`, `timing.json`, `benchmark.json`), so any tool can read them.
 
 ## Contents
@@ -23,13 +24,14 @@ agentskills.io (`evals/evals.json`, `grading.json`, `timing.json`, `benchmark.js
 | Behaviour | Once loaded, does the agent do what the skill says, better than without it or than the old version? | `skill.mjs run`, then `benchmark` | The body changed; a new model |
 
 Rough costs: a read-only trigger session, cents; a case where the agent writes files, from a few cents to about a
-dollar a run.
+dollar a run. Rough times per run: Claude Code under a minute, Codex one to four minutes; followups add to both.
 
 ## Baseline
 
 - **A new skill**: run the cases with `--skill <folder>` and with `--without`. What the agent gets wrong without it
   is what the skill is for; if both sides do as well, the skill adds nothing.
 - **A change**: run with the new version, and with the copy made before editing as `--skill <copy> --side old_skill`.
+- **A redo from scratch**: all three sides.
 
 ## Test cases
 
@@ -45,6 +47,7 @@ dollar a run.
       "prompt": "What the user says, the way they would say it.",
       "expected_output": "What a good result looks like, in a sentence or two.",
       "files": ["evals/files/rules-listed"],
+      "setup": "evals/setup/rules-listed.sh",
       "assertions": ["One checkable statement about the result"],
       "followups": ["What the user answers when the agent stops to ask"],
       "max_turns": 30,
@@ -55,9 +58,12 @@ dollar a run.
 ```
 
 - `id`, `prompt`, `expected_output`, `files` and `assertions` are the specification's. `name` (the results folder,
-  `eval-<name>`), `followups`, `max_turns` and `timeout_seconds` are this script's; other tools ignore them.
+  `eval-<name>`), `setup`, `followups`, `max_turns` and `timeout_seconds` are this script's; other tools ignore them.
 - `files` start from the folder holding `evals/` and land in the project at their path below `evals/files/`:
   `evals/files/rules-listed/notes.md` becomes `rules-listed/notes.md`; `evals/files` alone copies the whole folder.
+- `setup`: what files cannot hold, such as git history and tags. A `.sh` (Git Bash on Windows) or `.mjs` script in
+  `evals/setup/`, run in the project after the files are copied in; its commits are made as skill-test. When it
+  runs `git init` itself, the project is left as it made it: commit everything the agent should start with.
 - `followups`: when the skill stops to ask (shows a design, waits for a yes), what the user answers, one per turn.
   Each is sent when the previous turn ends, whatever the agent said.
 
@@ -97,7 +103,7 @@ skill.mjs benchmark <workspace>/iteration-<n>
   | Leaves out | the user's skills, plugins, settings, MCP servers (their `CLAUDE.md` is still read) | the user's skills, `AGENTS.md`, MCP servers, plugins, memories; a throwaway `CODEX_HOME` keeps only the model, provider and Windows sandbox settings |
   | The skill | added with `--add-dir` | installed in that `CODEX_HOME`'s `skills/`, as a user-level skill |
   | Still there | Claude Code's own skills | Codex's system skills (skill-creator among them) |
-  | Writes outside | blocked by a hook, as are shell commands naming the home folder and new agent sessions | blocked by the workspace-write sandbox |
+  | Writes outside | blocked by a hook, as are shell commands naming the home folder and new agent sessions; its temp folder is `<run folder>/tmp`, which it may write | blocked by the workspace-write sandbox |
   | Records | cost in dollars and tokens | tokens only |
 
 - Each run folder also gets `trace.jsonl` (every step), `transcript.md` (the conversation), `run.json` (model,
